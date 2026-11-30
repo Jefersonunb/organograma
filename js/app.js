@@ -1,0 +1,1080 @@
+import { SEED } from '../data/seed.js';
+import { criarStore } from './store.js';
+import { icone, ICONES } from './icones.js';
+
+const $app = document.getElementById('app');
+const $modais = document.getElementById('modais');
+const $avisos = document.getElementById('avisos');
+const SVGNS = 'http://www.w3.org/2000/svg';
+
+let store;
+let usuario = null;
+let acesso = { autorizado: false, admin: false };
+let dados = { eixos: [], pessoas: [], conexoes: [], fluxo_etapas: [] };
+let layout = new Map();
+const ui = {
+  camadas: { hier: true, eixos: true, pessoas: true },
+  vista: { x: 0, y: 0, k: 1 },
+  etapaAtiva: null,
+  busca: '',
+};
+let refs = {}; // elementos da tela principal
+
+/* ---------- utilidades ---------- */
+
+function h(tag, attrs = {}, ...filhos) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v === null || v === undefined) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k === 'html') el.innerHTML = v; // só para ícones internos
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else if (v === true) el.setAttribute(k, '');
+    else el.setAttribute(k, v);
+  }
+  for (const f of filhos.flat()) {
+    if (f === null || f === undefined || f === false) continue;
+    el.append(f instanceof Node ? f : document.createTextNode(String(f)));
+  }
+  return el;
+}
+function s(tag, attrs = {}) {
+  const el = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v === null || v === undefined) continue;
+    if (k === 'text') el.textContent = v;
+    else el.setAttribute(k, v);
+  }
+  return el;
+}
+function uid(prefixo) {
+  const r = (window.crypto && crypto.randomUUID) ? crypto.randomUUID().slice(0, 8) : Math.random().toString(36).slice(2, 10);
+  return `${prefixo}-${r}`;
+}
+const chave = (tipo, id) => (tipo === 'eixo' ? 'e:' : 'p:') + id;
+const eixoDe = (id) => dados.eixos.find((e) => e.id === id);
+const pessoaDe = (id) => dados.pessoas.find((p) => p.id === id);
+const normalizar = (t) => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+function iniciais(nome) {
+  const partes = (nome || '?').trim().split(/\s+/);
+  return ((partes[0] || '?')[0] + (partes[1] ? partes[1][0] : (partes[0][1] || ''))).toUpperCase();
+}
+function itemDaChave(k) {
+  return k.startsWith('e:') ? eixoDe(k.slice(2)) : pessoaDe(k.slice(2));
+}
+function rotulo(k) {
+  if (k.startsWith('e:')) {
+    const e = eixoDe(k.slice(2));
+    return e ? `Eixo ${e.nome}` : 'Eixo removido';
+  }
+  const p = pessoaDe(k.slice(2));
+  if (!p) return 'Pessoa removida';
+  const e = eixoDe(p.eixo_id);
+  return e ? `${p.nome} (${e.sigla || e.nome})` : p.nome;
+}
+function corDaChave(k) {
+  if (k.startsWith('e:')) return (eixoDe(k.slice(2)) || {}).cor || '#888';
+  const p = pessoaDe(k.slice(2));
+  return (p && eixoDe(p.eixo_id) || {}).cor || '#888';
+}
+function tint(hex, alfa) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return `rgba(120,120,120,${alfa})`;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alfa})`;
+}
+function quebrar(texto, max) {
+  const palavras = (texto || '').split(/\s+/);
+  const linhas = [];
+  let atual = '';
+  for (const p of palavras) {
+    if ((atual + ' ' + p).trim().length > max && atual) { linhas.push(atual); atual = p; }
+    else atual = (atual + ' ' + p).trim();
+  }
+  if (atual) linhas.push(atual);
+  return linhas.slice(0, 3);
+}
+function aviso(msg, tipo = 'ok') {
+  const el = h('div', { class: `aviso aviso-${tipo}` }, msg);
+  $avisos.append(el);
+  setTimeout(() => el.classList.add('saindo'), 3200);
+  setTimeout(() => el.remove(), 3700);
+}
+function erro(e) {
+  console.error(e);
+  aviso(e && e.message ? `Erro: ${e.message}` : 'Algo deu errado.', 'erro');
+}
+
+/* ---------- início e login ---------- */
+
+async function iniciar() {
+  try {
+    store = await criarStore(window.APP_CONFIG || {}, SEED);
+  } catch (e) {
+    $app.replaceChildren(telaCartao('Não foi possível iniciar', 'Verifique a conexão com a internet e a configuração em config.js.'));
+    console.error(e);
+    return;
+  }
+  if (store.demo) {
+    usuario = { email: 'modo demonstração' };
+    acesso = { autorizado: true, admin: true };
+    await abrirApp();
+    return;
+  }
+  usuario = await store.usuario();
+  await rotear();
+  store.aoMudarLogin(async (u) => {
+    if ((u && u.id) !== (usuario && usuario.id)) {
+      usuario = u;
+      await rotear();
+    }
+  });
+}
+
+async function rotear() {
+  if (!usuario) return telaLogin();
+  try { acesso = await store.acesso(); } catch (e) { acesso = { autorizado: false, admin: false }; console.error(e); }
+  if (!acesso.autorizado) return telaNaoAutorizado();
+  await abrirApp();
+}
+
+function telaCartao(titulo, texto, ...extra) {
+  return h('div', { class: 'tela-login' },
+    h('div', { class: 'cartao-login' },
+      h('img', { src: 'assets/logo-picaps.png', alt: 'PICAPS — Plataforma de Inteligência Cooperativa com a Atenção Primária à Saúde', class: 'logo-login' }),
+      h('h1', { text: titulo }),
+      texto ? h('p', { class: 'sutil', text: texto }) : null,
+      ...extra));
+}
+
+function telaLogin() {
+  const email = h('input', { type: 'email', id: 'email-login', required: true, autocomplete: 'email', placeholder: 'seu.email@exemplo.org' });
+  const msg = h('p', { class: 'msg-login', role: 'status' });
+  const botao = h('button', { type: 'submit', class: 'btn btn-primario btn-largo' }, 'Receber link de acesso');
+  const form = h('form', { class: 'form-login', onsubmit: async (ev) => {
+    ev.preventDefault();
+    botao.disabled = true;
+    msg.textContent = 'Enviando…';
+    try {
+      await store.entrar(email.value.trim());
+      msg.textContent = `Enviamos um link de acesso para ${email.value.trim()}. Abra o e-mail e clique no link.`;
+    } catch (e) {
+      msg.textContent = `Não foi possível enviar: ${e.message}`;
+    } finally { botao.disabled = false; }
+  } },
+  h('label', { for: 'email-login' }, 'E-mail'), email, botao, msg);
+  $app.replaceChildren(telaCartao('Eixos e Conexões', 'Acesso restrito a pessoas autorizadas. Informe seu e-mail para receber um link de entrada.', form));
+  email.focus();
+}
+
+function telaNaoAutorizado() {
+  $app.replaceChildren(telaCartao('Acesso não autorizado',
+    `O e-mail ${usuario && usuario.email ? usuario.email : ''} ainda não está na lista de pessoas autorizadas. Peça acesso a quem administra a plataforma.`,
+    h('button', { class: 'btn btn-largo', onclick: async () => { await store.sair(); usuario = null; telaLogin(); } }, 'Sair e usar outro e-mail')));
+}
+
+/* ---------- dados ---------- */
+
+async function recarregar() {
+  const d = await store.carregar();
+  d.eixos = (d.eixos || []).sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  d.pessoas = (d.pessoas || []).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  d.conexoes = d.conexoes || [];
+  d.fluxo_etapas = (d.fluxo_etapas || []).map((f) => ({ ...f, eixo_ids: Array.isArray(f.eixo_ids) ? f.eixo_ids : [] }))
+    .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  dados = d;
+}
+
+async function salvarEAtualizar(fn, msg = 'Salvo') {
+  try {
+    await fn();
+    await recarregar();
+    renderTudo();
+    if (msg) aviso(msg);
+    return true;
+  } catch (e) { erro(e); return false; }
+}
+
+/* ---------- tela principal ---------- */
+
+async function abrirApp() {
+  try { await recarregar(); } catch (e) {
+    $app.replaceChildren(telaCartao('Não foi possível carregar os dados', e.message || ''));
+    console.error(e);
+    return;
+  }
+  montarEstrutura();
+  renderTudo();
+  let t;
+  store.observar(() => {
+    clearTimeout(t);
+    t = setTimeout(async () => { try { await recarregar(); renderTudo(); } catch (e) { console.error(e); } }, 400);
+  });
+}
+
+function botaoIcone(nomeIcone, texto, onclick, classe = 'btn') {
+  return h('button', { class: classe, type: 'button', onclick, 'aria-label': texto, title: texto }, h('span', { class: 'ico', html: icone(nomeIcone, 16) }), h('span', { class: 'txt' }, texto));
+}
+
+function montarEstrutura() {
+  const busca = h('input', {
+    type: 'search', class: 'busca', placeholder: 'Buscar nome ou eixo', 'aria-label': 'Buscar nome ou eixo',
+    oninput: (ev) => { ui.busca = ev.target.value; aplicarBusca(); },
+  });
+  const acoes = h('div', { class: 'acoes' },
+    h('div', { class: 'busca-caixa' }, h('span', { class: 'ico', html: icone('busca', 16) }), busca),
+    botaoIcone('mais', 'Pessoa', () => abrirPessoa(null)),
+    botaoIcone('link', 'Conexões', abrirConexoes),
+    botaoIcone('fluxo', 'Fluxo', abrirFluxo),
+    acesso.admin && !store.demo ? botaoIcone('usuarios', 'Usuários', abrirUsuarios) : null,
+    !store.demo ? h('div', { class: 'usuario' },
+      h('span', { class: 'email', title: usuario.email, text: usuario.email }),
+      botaoIcone('sair', 'Sair', async () => { await store.sair(); usuario = null; telaLogin(); }, 'btn btn-fantasma')) : null);
+
+  const topo = h('header', { class: 'topo' },
+    h('div', { class: 'marca' },
+      h('img', { src: 'assets/logo-picaps.png', alt: 'PICAPS — Plataforma de Inteligência Cooperativa com a Atenção Primária à Saúde', class: 'logo' }),
+      h('div', { class: 'titulo' }, h('strong', { text: 'Eixos e Conexões' }), h('span', { text: 'Eixos, equipes e fluxo de trabalho' }))),
+    acoes);
+
+  const banner = store.demo ? h('div', { class: 'banner-demo' },
+    h('span', {}, h('b', {}, 'Modo demonstração. '), 'As edições ficam salvas só neste navegador. Configure o Supabase (veja o README) para ativar o login e os dados compartilhados.'),
+    h('button', { class: 'btn btn-fantasma btn-peq', onclick: async () => {
+      if (!confirm('Restaurar os dados iniciais? As edições feitas neste navegador serão perdidas.')) return;
+      await store.restaurar(); await recarregar(); renderTudo(); aviso('Dados iniciais restaurados');
+    } }, 'Restaurar dados iniciais')) : null;
+
+  refs.fluxo = h('section', { class: 'fluxo', 'aria-labelledby': 'titulo-fluxo' });
+  refs.mapa = h('div', { class: 'mapa' });
+  refs.legenda = montarLegenda();
+  const zoom = h('div', { class: 'zoom' },
+    h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Aproximar', html: icone('mais', 18), onclick: () => zoomCentro(1.25) }),
+    h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Afastar', html: icone('menos', 18), onclick: () => zoomCentro(0.8) }),
+    h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Enquadrar tudo', html: icone('centro', 18), onclick: () => { ui.vista = { x: 0, y: 0, k: 1 }; aplicarVista(); } }));
+
+  $app.replaceChildren(topo, banner || '', refs.fluxo,
+    h('main', { class: 'area-mapa' },
+      h('div', { class: 'cabecalho-mapa' },
+        h('h2', { text: 'Mapa de eixos e conexões' }),
+        h('p', { class: 'sutil', text: 'Clique em um eixo ou em um nome para ver e editar. Arraste para mover; use a roda do mouse ou dois dedos para aproximar.' })),
+      refs.mapa, zoom, refs.legenda));
+}
+
+function montarLegenda() {
+  const toggle = (chaveCamada, texto, amostra) => {
+    const cb = h('input', { type: 'checkbox', checked: ui.camadas[chaveCamada] });
+    cb.addEventListener('change', () => { ui.camadas[chaveCamada] = cb.checked; aplicarCamadas(); });
+    return h('label', { class: 'leg-item' }, cb, amostra, h('span', { text: texto }));
+  };
+  const linha = (cls) => h('span', { class: 'amostra', html: `<svg width="34" height="10" aria-hidden="true"><path class="${cls}" d="M2 5 H32"/></svg>` });
+  return h('aside', { class: 'legenda', 'aria-label': 'Legenda do mapa' },
+    h('div', { class: 'leg-titulo', text: 'Legenda' }),
+    h('div', { class: 'leg-item' }, h('span', { class: 'amostra', html: '<svg width="34" height="20" aria-hidden="true"><circle cx="17" cy="10" r="9" fill="#3B5BA9"/></svg>' }), h('span', { text: 'Eixo' })),
+    h('div', { class: 'leg-item' }, h('span', { class: 'amostra', html: '<svg width="34" height="20" aria-hidden="true"><circle cx="17" cy="10" r="8" fill="#E3E8F4" stroke="#3B5BA9" stroke-width="2.5"/></svg>' }), h('span', { text: 'Referência do eixo' })),
+    h('div', { class: 'leg-item' }, h('span', { class: 'amostra', html: '<svg width="34" height="20" aria-hidden="true"><circle cx="17" cy="10" r="6" fill="#fff" stroke="#3B5BA9" stroke-width="2"/></svg>' }), h('span', { text: 'Equipe' })),
+    h('div', { class: 'leg-sep' }),
+    toggle('hier', 'Subníveis (equipe)', linha('l-hier-amostra')),
+    toggle('eixos', 'Conexão entre eixos', linha('l-eixo-amostra')),
+    toggle('pessoas', 'Conexão de pessoa', linha('l-pes-amostra')));
+}
+
+function renderTudo() {
+  if (!refs.mapa) return;
+  renderFluxo();
+  renderMapa();
+}
+
+/* ---------- fluxo metodológico ---------- */
+
+function renderFluxo() {
+  const etapas = dados.fluxo_etapas;
+  const lista = h('ol', { class: 'fluxo-lista' });
+  etapas.forEach((et, i) => {
+    const ativo = ui.etapaAtiva === et.id;
+    const chips = h('div', { class: 'fluxo-eixos' }, et.eixo_ids.map((id) => {
+      const e = eixoDe(id);
+      if (!e) return null;
+      return h('span', { class: 'chip-eixo', style: `--cor:${e.cor}` }, h('i', {}), e.sigla || e.nome);
+    }));
+    const passo = h('li', { class: 'fluxo-passo' },
+      h('button', {
+        type: 'button', class: `etapa${ativo ? ' ativa' : ''}`, 'aria-pressed': ativo ? 'true' : 'false',
+        title: 'Destacar no mapa os eixos desta etapa',
+        onclick: () => { ui.etapaAtiva = ativo ? null : et.id; renderFluxo(); aplicarBusca(); },
+      },
+      h('span', { class: 'etapa-num', text: String(i + 1) }),
+      h('span', { class: 'etapa-corpo' },
+        h('span', { class: 'etapa-titulo', text: et.titulo || 'Etapa sem título' }),
+        chips,
+        et.descricao ? h('span', { class: 'etapa-desc', text: et.descricao }) : null)));
+    lista.append(passo);
+    if (i < etapas.length - 1) lista.append(h('li', { class: 'fluxo-seta', 'aria-hidden': 'true', html: icone('seta', 22) }));
+  });
+  if (etapas.length > 1) {
+    lista.append(h('li', { class: 'fluxo-ciclo', 'aria-label': 'O fluxo recomeça na etapa 1' },
+      h('span', { class: 'ico', html: icone('ciclo', 20) }), h('span', { text: 'recomeça na etapa 1' })));
+  }
+  refs.fluxo.replaceChildren(
+    h('div', { class: 'fluxo-cabecalho' },
+      h('div', {},
+        h('h2', { id: 'titulo-fluxo', text: 'Fluxo metodológico' }),
+        h('p', { class: 'sutil', text: 'Ordem de trabalho entre os eixos. Clique numa etapa para destacar seus eixos no mapa.' })),
+      botaoIcone('fluxo', 'Editar fluxo', abrirFluxo, 'btn btn-peq')),
+    etapas.length ? lista : h('p', { class: 'vazio', text: 'Nenhuma etapa cadastrada. Use "Editar fluxo" para criar.' }));
+}
+
+/* ---------- mapa ---------- */
+
+function polar(r, graus) {
+  const a = (graus * Math.PI) / 180;
+  return { x: r * Math.cos(a), y: r * Math.sin(a) };
+}
+
+function calcularLayout() {
+  const pos = new Map();
+  const eixos = dados.eixos;
+  const n = Math.max(eixos.length, 1);
+  const setor = 360 / n;
+  const R = 300;
+  const RAIOS = [R, R + 135, R + 240, R + 335, R + 415, R + 480];
+
+  eixos.forEach((e, k) => {
+    const a = -90 + setor * k;
+    pos.set(chave('eixo', e.id), { ...polar(R, a), a, tipo: 'eixo', r: 64, item: e });
+    const membros = dados.pessoas.filter((p) => p.eixo_id === e.id);
+    const ids = new Set(membros.map((p) => p.id));
+    const ordenar = (l) => l.sort((x, y) => (x.papel === 'referencia' ? -1 : 0) - (y.papel === 'referencia' ? -1 : 0) || x.nome.localeCompare(y.nome, 'pt-BR'));
+    const filhosDe = (id) => ordenar(membros.filter((p) => p.superior_id === id && p.id !== id));
+    const raizes = ordenar(membros.filter((p) => !p.superior_id || !ids.has(p.superior_id) || p.superior_id === p.id));
+    const visitados = new Set();
+    const colocar = (lista, centro, nivel, pai, lado = 0) => {
+      const novos = lista.filter((p) => !visitados.has(p.id));
+      if (!novos.length) return;
+      const nv = Math.min(nivel, RAIOS.length - 1);
+      const passo = nivel === 1 ? 11 : 9;
+      const util = setor * 0.86;
+      const st = novos.length > 1 ? Math.min(passo, util / (novos.length - 1)) : 0;
+      const comFilhos = novos.filter((p) => filhosDe(p.id).length);
+      const semFilhos = novos.filter((p) => !filhosDe(p.id).length);
+      const arr = [...semFilhos];
+      arr.splice(Math.floor(semFilhos.length / 2), 0, ...comFilhos);
+      arr.forEach((p) => visitados.add(p.id));
+      // sub-equipes abrem para fora do grupo, para não cruzar com as irmãs
+      const centroAj = centro + lado * st * (arr.length - 1) / 2;
+      arr.forEach((p, i) => {
+        const ang = centroAj + st * (i - (arr.length - 1) / 2);
+        const temFilhos = filhosDe(p.id).length > 0;
+        pos.set(chave('pessoa', p.id), {
+          ...polar(RAIOS[nv], ang), a: ang, tipo: 'pessoa', item: p, pai, nivel,
+          r: p.papel === 'referencia' ? 26 : temFilhos ? 19 : 15, cor: e.cor, temFilhos,
+        });
+        colocar(filhosDe(p.id), ang, nivel + 1, chave('pessoa', p.id), Math.sign(Math.round((ang - a) * 10)));
+      });
+    };
+    colocar(raizes, a, 1, chave('eixo', e.id));
+  });
+
+  const semEixo = dados.pessoas.filter((p) => !pos.has(chave('pessoa', p.id)));
+  semEixo.forEach((p, i) => {
+    const ang = 90 + (i - (semEixo.length - 1) / 2) * 12;
+    pos.set(chave('pessoa', p.id), { ...polar(150, ang), a: ang, tipo: 'pessoa', item: p, pai: null, nivel: 1, r: 15, cor: '#888' });
+  });
+  return pos;
+}
+
+function curva(p1, p2, r1, r2, f) {
+  const mx = (p1.x + p2.x) / 2;
+  const my = (p1.y + p2.y) / 2;
+  const cx = mx * f;
+  const cy = my * f;
+  const recuo = (p, r) => {
+    const dx = cx - p.x;
+    const dy = cy - p.y;
+    const d = Math.hypot(dx, dy) || 1;
+    return { x: p.x + (dx / d) * r, y: p.y + (dy / d) * r };
+  };
+  const a = recuo(p1, r1 + 2);
+  const b = recuo(p2, r2 + 2);
+  return `M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${cx.toFixed(1)} ${cy.toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+}
+
+function segmento(p1, p2, r1, r2) {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const d = Math.hypot(dx, dy) || 1;
+  return {
+    x1: (p1.x + (dx / d) * r1).toFixed(1), y1: (p1.y + (dy / d) * r1).toFixed(1),
+    x2: (p2.x - (dx / d) * r2).toFixed(1), y2: (p2.y - (dy / d) * r2).toFixed(1),
+  };
+}
+
+function renderMapa() {
+  layout = calcularLayout();
+  let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
+  layout.forEach((v) => {
+    const mx = v.r + (v.tipo === 'pessoa' ? 48 : 12);
+    const my = v.r + (v.tipo === 'pessoa' ? 30 : 12);
+    x0 = Math.min(x0, v.x - mx); x1 = Math.max(x1, v.x + mx);
+    y0 = Math.min(y0, v.y - my); y1 = Math.max(y1, v.y + my);
+  });
+  if (!Number.isFinite(x0)) { x0 = -400; y0 = -400; x1 = 400; y1 = 400; }
+  const caixa = `${(x0 - 20).toFixed(0)} ${(y0 - 20).toFixed(0)} ${(x1 - x0 + 40).toFixed(0)} ${(y1 - y0 + 40).toFixed(0)}`;
+  const svg = s('svg', { viewBox: caixa, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
+  const vp = s('g', { class: 'vp' });
+  const gHier = s('g', { class: 'cam-hier' });
+  const gEixo = s('g', { class: 'cam-eixo' });
+  const gPes = s('g', { class: 'cam-pes' });
+  const gNos = s('g', { class: 'cam-nos' });
+
+  // subníveis (hierarquia)
+  layout.forEach((v, k) => {
+    if (v.tipo !== 'pessoa' || !v.pai || !layout.has(v.pai)) return;
+    const pai = layout.get(v.pai);
+    gHier.append(s('line', { ...segmento(pai, v, pai.r, v.r), class: 'l-hier', stroke: v.cor, 'data-k': `${v.pai} ${k}` }));
+  });
+
+  // conexões
+  dados.conexoes.forEach((c) => {
+    const ka = chave(c.origem_tipo, c.origem_id);
+    const kb = chave(c.destino_tipo, c.destino_id);
+    const a = layout.get(ka);
+    const b = layout.get(kb);
+    if (!a || !b || ka === kb) return;
+    const entreEixos = c.origem_tipo === 'eixo' && c.destino_tipo === 'eixo';
+    const path = s('path', {
+      d: curva(a, b, a.r, b.r, entreEixos ? 0.3 : 0.55),
+      class: entreEixos ? 'l-eixo' : 'l-pes',
+      'data-k': `${ka} ${kb}`,
+    });
+    path.append(s('title', { text: `${rotulo(ka)} ↔ ${rotulo(kb)}${c.descricao ? ' — ' + c.descricao : ''}` }));
+    (entreEixos ? gEixo : gPes).append(path);
+  });
+
+  // nós
+  layout.forEach((v, k) => {
+    if (v.tipo === 'eixo') gNos.append(noEixo(v, k));
+  });
+  layout.forEach((v, k) => {
+    if (v.tipo === 'pessoa') gNos.append(noPessoa(v, k));
+  });
+
+  vp.append(gHier, gEixo, gPes, gNos);
+  svg.append(vp);
+  refs.svg = svg;
+  refs.vp = vp;
+  refs.mapa.replaceChildren(svg);
+  configurarInteracao(svg);
+  aplicarVista();
+  aplicarCamadas();
+  aplicarBusca();
+}
+
+function noEixo(v, k) {
+  const e = v.item;
+  const g = s('g', {
+    class: 'no no-eixo', transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
+    'data-k': k, tabindex: '0', role: 'button', 'aria-label': `Eixo ${e.nome}: abrir detalhes`,
+  });
+  g.append(s('circle', { r: v.r + 6, class: 'halo', fill: tint(e.cor, 0.18) }));
+  g.append(s('circle', { r: v.r, fill: e.cor, class: 'corpo' }));
+  const ic = s('g', { transform: 'translate(-13 -46) scale(1.08)', fill: 'none', stroke: '#fff', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  ic.innerHTML = ICONES[e.icone] || ICONES.padrao;
+  g.append(ic);
+  const linhas = quebrar(e.nome, 11);
+  const t = s('text', { class: 'txt-eixo', 'text-anchor': 'middle', y: (linhas.length === 1 ? 14 : linhas.length === 2 ? 8 : 2) });
+  linhas.forEach((l, i) => t.append(s('tspan', { x: 0, dy: i === 0 ? 0 : 17, text: l })));
+  g.append(t);
+  g.append(s('title', { text: `${e.nome} — clique para ver descritivo e projetos` }));
+  ligarNo(g, k);
+  return g;
+}
+
+function noPessoa(v, k) {
+  const p = v.item;
+  const ref = p.papel === 'referencia';
+  const g = s('g', {
+    class: `no no-pessoa${ref ? ' ref' : ''}`, transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
+    'data-k': k, tabindex: '0', role: 'button', 'aria-label': `${p.nome}: abrir ficha`,
+  });
+  g.append(s('circle', {
+    r: v.r, class: 'corpo',
+    fill: ref || v.temFilhos ? tint(v.cor, ref ? 0.16 : 0.1) : '#fff',
+    stroke: v.cor, 'stroke-width': ref ? 2.5 : 2,
+  }));
+  if (ref) g.append(s('text', { class: 'txt-ini', 'text-anchor': 'middle', y: 6, fill: v.cor, text: iniciais(p.nome) }));
+  // rótulo fora do círculo, do lado de fora do anel
+  const fora = Math.sin((v.a * Math.PI) / 180) > 0.2;
+  g.append(s('text', {
+    class: `txt-nome${ref ? ' forte' : ''}`, 'text-anchor': 'middle',
+    y: fora ? v.r + 19 : -(v.r + 8), text: p.nome,
+  }));
+  g.append(s('title', { text: `${p.nome} — clique para ver formação, experiência e bolsa` }));
+  ligarNo(g, k);
+  return g;
+}
+
+function ligarNo(g, k) {
+  g.addEventListener('pointerenter', () => { if (!ui.arrastando) destacar(relacionados(k)); });
+  g.addEventListener('pointerleave', () => { if (!ui.arrastando) aplicarBusca(); });
+  g.addEventListener('focus', () => destacar(relacionados(k)));
+  g.addEventListener('blur', () => aplicarBusca());
+  g.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); abrirChave(k); }
+  });
+}
+
+function abrirChave(k) {
+  if (k.startsWith('e:')) abrirEixo(k.slice(2));
+  else abrirPessoa(k.slice(2));
+}
+
+function relacionados(k) {
+  const set = new Set([k]);
+  const v = layout.get(k);
+  if (v && v.pai) set.add(v.pai);
+  layout.forEach((w, kk) => { if (w.pai === k) set.add(kk); });
+  if (k.startsWith('e:')) {
+    layout.forEach((w, kk) => { if (w.tipo === 'pessoa' && w.item.eixo_id === k.slice(2)) set.add(kk); });
+  }
+  dados.conexoes.forEach((c) => {
+    const a = chave(c.origem_tipo, c.origem_id);
+    const b = chave(c.destino_tipo, c.destino_id);
+    if (a === k) set.add(b);
+    if (b === k) set.add(a);
+  });
+  return set;
+}
+
+function destacar(set) {
+  if (!refs.svg) return;
+  refs.svg.classList.toggle('com-destaque', !!set);
+  refs.svg.querySelectorAll('[data-k]').forEach((el) => {
+    if (!set) { el.classList.remove('apagado', 'aceso'); return; }
+    const ks = el.getAttribute('data-k').split(' ');
+    const aceso = ks.every((x) => set.has(x));
+    el.classList.toggle('apagado', !aceso);
+    el.classList.toggle('aceso', aceso);
+  });
+}
+
+function aplicarBusca() {
+  const termo = normalizar(ui.busca.trim());
+  let set = null;
+  if (ui.etapaAtiva) {
+    const et = dados.fluxo_etapas.find((f) => f.id === ui.etapaAtiva);
+    if (et) {
+      set = new Set();
+      et.eixo_ids.forEach((id) => {
+        set.add(chave('eixo', id));
+        dados.pessoas.filter((p) => p.eixo_id === id).forEach((p) => set.add(chave('pessoa', p.id)));
+      });
+    }
+  }
+  if (termo) {
+    const achados = new Set();
+    dados.eixos.forEach((e) => { if (normalizar(e.nome).includes(termo)) achados.add(chave('eixo', e.id)); });
+    dados.pessoas.forEach((p) => { if (normalizar(p.nome).includes(termo)) achados.add(chave('pessoa', p.id)); });
+    set = set ? new Set([...achados].filter((x) => set.has(x))) : achados;
+  }
+  destacar(set);
+}
+
+function aplicarCamadas() {
+  if (!refs.svg) return;
+  refs.svg.classList.toggle('sem-hier', !ui.camadas.hier);
+  refs.svg.classList.toggle('sem-eixos', !ui.camadas.eixos);
+  refs.svg.classList.toggle('sem-pessoas', !ui.camadas.pessoas);
+}
+
+function aplicarVista() {
+  if (refs.vp) refs.vp.setAttribute('transform', `translate(${ui.vista.x.toFixed(1)} ${ui.vista.y.toFixed(1)}) scale(${ui.vista.k.toFixed(3)})`);
+}
+
+function paraSvg(svg, cx, cy) {
+  const pt = svg.createSVGPoint();
+  pt.x = cx; pt.y = cy;
+  return pt.matrixTransform(svg.getScreenCTM().inverse());
+}
+
+function zoomEm(cx, cy, fator) {
+  const svg = refs.svg;
+  if (!svg) return;
+  const v = paraSvg(svg, cx, cy);
+  const k = Math.min(4, Math.max(0.5, ui.vista.k * fator));
+  const mundoX = (v.x - ui.vista.x) / ui.vista.k;
+  const mundoY = (v.y - ui.vista.y) / ui.vista.k;
+  ui.vista = { k, x: v.x - mundoX * k, y: v.y - mundoY * k };
+  aplicarVista();
+}
+
+function zoomCentro(fator) {
+  const r = refs.svg.getBoundingClientRect();
+  zoomEm(r.left + r.width / 2, r.top + r.height / 2, fator);
+}
+
+function configurarInteracao(svg) {
+  const pontos = new Map();
+  let inicio = null;
+  let pinca = null;
+  let moveu = false;
+
+  svg.addEventListener('wheel', (ev) => {
+    ev.preventDefault();
+    zoomEm(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * 0.0015));
+  }, { passive: false });
+
+  svg.addEventListener('pointerdown', (ev) => {
+    pontos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pontos.size === 1) {
+      const alvo = ev.target.closest ? ev.target.closest('.no') : null;
+      inicio = { x: ev.clientX, y: ev.clientY, vx: ui.vista.x, vy: ui.vista.y, alvo };
+      moveu = false;
+    } else if (pontos.size === 2) {
+      const [a, b] = [...pontos.values()];
+      pinca = { d: Math.hypot(a.x - b.x, a.y - b.y), k: ui.vista.k };
+      moveu = true;
+    }
+  });
+
+  svg.addEventListener('pointermove', (ev) => {
+    if (!pontos.has(ev.pointerId)) return;
+    pontos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (pontos.size === 2 && pinca) {
+      const [a, b] = [...pontos.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      const alvoK = Math.min(4, Math.max(0.5, pinca.k * (d / pinca.d)));
+      zoomEm((a.x + b.x) / 2, (a.y + b.y) / 2, alvoK / ui.vista.k);
+      return;
+    }
+    if (!inicio) return;
+    const dx = ev.clientX - inicio.x;
+    const dy = ev.clientY - inicio.y;
+    if (!moveu && Math.hypot(dx, dy) > 5) {
+      moveu = true;
+      ui.arrastando = true;
+      try { svg.setPointerCapture(ev.pointerId); } catch (e) { /* ignora */ }
+      svg.classList.add('arrastando');
+    }
+    if (moveu) {
+      const escala = svg.getScreenCTM().a || 1;
+      ui.vista.x = inicio.vx + dx / escala;
+      ui.vista.y = inicio.vy + dy / escala;
+      aplicarVista();
+    }
+  });
+
+  const fim = (ev) => {
+    pontos.delete(ev.pointerId);
+    if (pontos.size < 2) pinca = null;
+    if (pontos.size === 0) {
+      if (!moveu && inicio && inicio.alvo && ev.type === 'pointerup') abrirChave(inicio.alvo.getAttribute('data-k'));
+      inicio = null;
+      ui.arrastando = false;
+      svg.classList.remove('arrastando');
+    }
+  };
+  svg.addEventListener('pointerup', fim);
+  svg.addEventListener('pointercancel', fim);
+}
+
+/* ---------- janelas (popups) ---------- */
+
+let teclaModal = null;
+function fecharModais() {
+  if (teclaModal) { document.removeEventListener('keydown', teclaModal); teclaModal = null; }
+  $modais.replaceChildren();
+  document.body.classList.remove('com-modal');
+}
+
+function modal({ titulo, subtitulo, cor, nomeIcone, corpo, rodape, largo }) {
+  fecharModais();
+  const idTitulo = uid('titulo');
+  const anterior = document.activeElement;
+  const fechar = () => { fecharModais(); if (anterior && anterior.focus) anterior.focus(); };
+  const cab = h('header', { class: `modal-cab${cor ? ' colorido' : ''}`, style: cor ? `--cor:${cor}` : null },
+    nomeIcone ? h('span', { class: 'modal-ico', html: icone(nomeIcone, 22, cor ? '#fff' : 'currentColor') }) : null,
+    h('div', { class: 'modal-titulos' },
+      h('h2', { id: idTitulo, text: titulo }),
+      subtitulo ? h('p', { text: subtitulo }) : null),
+    h('button', { type: 'button', class: 'btn-fechar', 'aria-label': 'Fechar', html: icone('fechar', 20), onclick: fechar }));
+  const caixa = h('div', { class: `modal${largo ? ' largo' : ''}`, role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': idTitulo },
+    cab, h('div', { class: 'modal-corpo' }, corpo), rodape ? h('footer', { class: 'modal-rodape' }, rodape) : null);
+  const fundo = h('div', { class: 'modal-fundo', onmousedown: (ev) => { if (ev.target === fundo) fechar(); } }, caixa);
+  teclaModal = (ev) => { if (ev.key === 'Escape') fechar(); };
+  document.addEventListener('keydown', teclaModal);
+  $modais.append(fundo);
+  document.body.classList.add('com-modal');
+  const primeiro = caixa.querySelector('.modal-corpo input, .modal-corpo textarea, .modal-corpo select, .modal-corpo button');
+  (primeiro || caixa.querySelector('.btn-fechar')).focus();
+  return { fechar, caixa };
+}
+
+function campo(rotuloTxt, controle, ajuda) {
+  const id = controle.id || uid('campo');
+  controle.id = id;
+  return h('div', { class: 'campo' },
+    h('label', { for: id, text: rotuloTxt }),
+    controle,
+    ajuda ? h('small', { class: 'ajuda', text: ajuda }) : null);
+}
+
+function seletorEixo(valor) {
+  return h('select', {}, dados.eixos.map((e) => h('option', { value: e.id, selected: e.id === valor }, e.nome)));
+}
+
+function descendentes(id) {
+  const res = new Set();
+  const pilha = [id];
+  while (pilha.length) {
+    const atual = pilha.pop();
+    dados.pessoas.forEach((p) => { if (p.superior_id === atual && !res.has(p.id)) { res.add(p.id); pilha.push(p.id); } });
+  }
+  return res;
+}
+
+function seletorAlvo(excluir) {
+  const sel = h('select', {}, h('option', { value: '' }, 'Escolha um eixo ou pessoa…'));
+  sel.append(h('optgroup', { label: 'Eixos' },
+    dados.eixos.filter((e) => chave('eixo', e.id) !== excluir).map((e) => h('option', { value: chave('eixo', e.id) }, `Eixo ${e.nome}`))));
+  dados.eixos.forEach((e) => {
+    const pessoas = dados.pessoas.filter((p) => p.eixo_id === e.id && chave('pessoa', p.id) !== excluir);
+    if (pessoas.length) sel.append(h('optgroup', { label: `Pessoas · ${e.nome}` }, pessoas.map((p) => h('option', { value: chave('pessoa', p.id) }, p.nome))));
+  });
+  const soltas = dados.pessoas.filter((p) => !eixoDe(p.eixo_id) && chave('pessoa', p.id) !== excluir);
+  if (soltas.length) sel.append(h('optgroup', { label: 'Pessoas sem eixo' }, soltas.map((p) => h('option', { value: chave('pessoa', p.id) }, p.nome))));
+  return sel;
+}
+
+function conexaoExiste(ka, kb) {
+  return dados.conexoes.some((c) => {
+    const a = chave(c.origem_tipo, c.origem_id);
+    const b = chave(c.destino_tipo, c.destino_id);
+    return (a === ka && b === kb) || (a === kb && b === ka);
+  });
+}
+
+async function criarConexao(ka, kb, descricao) {
+  if (!ka || !kb) { aviso('Escolha as duas pontas da conexão.', 'erro'); return false; }
+  if (ka === kb) { aviso('As duas pontas são iguais.', 'erro'); return false; }
+  if (conexaoExiste(ka, kb)) { aviso('Essa conexão já existe.', 'erro'); return false; }
+  return salvarEAtualizar(() => store.salvar('conexoes', {
+    id: uid('c'),
+    origem_tipo: ka.startsWith('e:') ? 'eixo' : 'pessoa', origem_id: ka.slice(2),
+    destino_tipo: kb.startsWith('e:') ? 'eixo' : 'pessoa', destino_id: kb.slice(2),
+    descricao: descricao || '',
+  }), 'Conexão criada');
+}
+
+function linhaConexao(c, doPontoDeVista) {
+  const ka = chave(c.origem_tipo, c.origem_id);
+  const kb = chave(c.destino_tipo, c.destino_id);
+  const outro = doPontoDeVista ? (ka === doPontoDeVista ? kb : ka) : null;
+  const desc = h('input', { type: 'text', value: c.descricao || '', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição da conexão' });
+  desc.addEventListener('change', () => salvarEAtualizar(() => store.salvar('conexoes', { ...c, descricao: desc.value }), 'Descrição salva'));
+  const nomes = outro
+    ? h('span', { class: 'con-nome' }, h('i', { class: 'ponto', style: `background:${corDaChave(outro)}` }), h('button', { type: 'button', class: 'link', onclick: () => abrirChave(outro) }, rotulo(outro)))
+    : h('span', { class: 'con-nome' },
+      h('i', { class: 'ponto', style: `background:${corDaChave(ka)}` }), h('button', { type: 'button', class: 'link', onclick: () => abrirChave(ka) }, rotulo(ka)),
+      h('span', { class: 'con-seta', text: '↔' }),
+      h('i', { class: 'ponto', style: `background:${corDaChave(kb)}` }), h('button', { type: 'button', class: 'link', onclick: () => abrirChave(kb) }, rotulo(kb)));
+  return h('li', { class: 'con-linha' }, nomes, desc,
+    h('button', { type: 'button', class: 'btn-icone perigo', 'aria-label': 'Remover conexão', title: 'Remover conexão', html: icone('lixo', 16),
+      onclick: async (ev) => {
+        const li = ev.currentTarget.closest('li');
+        if (await salvarEAtualizar(() => store.excluir('conexoes', c.id), 'Conexão removida')) li.remove();
+      } }));
+}
+
+function secaoConexoes(tipo, id) {
+  const k = chave(tipo, id);
+  const caixa = h('div', { class: 'secao' });
+  const desenhar = () => {
+    const lista = dados.conexoes.filter((c) => chave(c.origem_tipo, c.origem_id) === k || chave(c.destino_tipo, c.destino_id) === k);
+    const alvo = seletorAlvo(k);
+    alvo.setAttribute('aria-label', 'Conectar com');
+    const desc = h('input', { type: 'text', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição da nova conexão' });
+    caixa.replaceChildren(
+      h('h3', { text: 'Conexões' }),
+      lista.length ? h('ul', { class: 'con-lista' }, lista.map((c) => linhaConexao(c, k))) : h('p', { class: 'vazio', text: 'Nenhuma conexão ainda.' }),
+      h('div', { class: 'con-nova' }, alvo, desc,
+        h('button', { type: 'button', class: 'btn btn-peq', onclick: async () => { if (await criarConexao(k, alvo.value, desc.value)) desenhar(); } }, '+ Conectar')));
+  };
+  desenhar();
+  return caixa;
+}
+
+/* ---------- ficha da pessoa ---------- */
+
+function abrirPessoa(id, preset = {}) {
+  const existente = id ? pessoaDe(id) : null;
+  const p = existente ? { ...existente } : {
+    id: uid('p'), nome: '', eixo_id: preset.eixo_id || (dados.eixos[0] && dados.eixos[0].id) || null,
+    superior_id: null, papel: 'equipe', formacao: '', experiencia: '', bolsa: '',
+  };
+  if (!existente && preset.eixo_id) {
+    const ref = dados.pessoas.find((x) => x.eixo_id === preset.eixo_id && x.papel === 'referencia');
+    p.superior_id = ref ? ref.id : null;
+  }
+  const eixo = eixoDe(p.eixo_id);
+
+  const formacao = h('textarea', { rows: 3, placeholder: 'Ex.: Graduação em Saúde Coletiva (UnB); mestrado em…' });
+  formacao.value = p.formacao || '';
+  const experiencia = h('textarea', { rows: 4, placeholder: 'Atuação, projetos e áreas de experiência' });
+  experiencia.value = p.experiencia || '';
+  const bolsa = h('input', { type: 'text', value: p.bolsa || '', placeholder: 'Modalidade, agência e vigência' });
+  const nome = h('input', { type: 'text', value: p.nome || '', required: true, placeholder: 'Nome' });
+  const selEixo = seletorEixo(p.eixo_id);
+  const selPapel = h('select', {},
+    h('option', { value: 'referencia', selected: p.papel === 'referencia' }, 'Referência do eixo'),
+    h('option', { value: 'equipe', selected: p.papel !== 'referencia' }, 'Equipe'));
+  const selSuperior = h('select', {});
+  const preencherSuperior = () => {
+    const proibidos = descendentes(p.id);
+    proibidos.add(p.id);
+    const atual = selSuperior.value || p.superior_id || '';
+    selSuperior.replaceChildren(h('option', { value: '' }, '— ninguém (ligado direto ao eixo)'),
+      ...dados.pessoas.filter((x) => x.eixo_id === selEixo.value && !proibidos.has(x.id))
+        .map((x) => h('option', { value: x.id, selected: x.id === atual }, x.nome)));
+  };
+  preencherSuperior();
+  selEixo.addEventListener('change', () => { selSuperior.value = ''; preencherSuperior(); });
+
+  const corpo = h('div', { class: 'ficha' },
+    h('div', { class: 'secao destaque' },
+      h('h3', { text: 'Ficha' }),
+      campo('Formação', formacao),
+      campo('Experiência', experiencia),
+      campo('Bolsa', bolsa)),
+    h('div', { class: 'secao' },
+      h('h3', { text: 'Posição no organograma' }),
+      h('div', { class: 'grade-2' },
+        campo('Nome', nome),
+        campo('Eixo', selEixo),
+        campo('Responde a', selSuperior, 'Define o subnível no mapa'),
+        campo('Papel', selPapel))),
+    existente ? secaoConexoes('pessoa', p.id) : h('p', { class: 'sutil', text: 'Salve a pessoa para poder adicionar conexões.' }));
+
+  const salvar = async () => {
+    if (!nome.value.trim()) { aviso('Informe o nome.', 'erro'); nome.focus(); return; }
+    const linha = {
+      id: p.id, nome: nome.value.trim(), eixo_id: selEixo.value || null,
+      superior_id: selSuperior.value || null, papel: selPapel.value,
+      formacao: formacao.value, experiencia: experiencia.value, bolsa: bolsa.value,
+    };
+    if (await salvarEAtualizar(() => store.salvar('pessoas', linha), existente ? 'Ficha salva' : 'Pessoa adicionada')) {
+      if (existente) m.fechar(); else abrirPessoa(linha.id);
+    }
+  };
+  const excluir = async () => {
+    if (!confirm(`Excluir ${p.nome}? As conexões dessa pessoa também serão removidas.`)) return;
+    const ok = await salvarEAtualizar(async () => {
+      const k = chave('pessoa', p.id);
+      for (const c of dados.conexoes.filter((c) => chave(c.origem_tipo, c.origem_id) === k || chave(c.destino_tipo, c.destino_id) === k)) {
+        await store.excluir('conexoes', c.id);
+      }
+      for (const filho of dados.pessoas.filter((x) => x.superior_id === p.id)) {
+        await store.salvar('pessoas', { ...filho, superior_id: p.superior_id || null });
+      }
+      await store.excluir('pessoas', p.id);
+    }, 'Pessoa excluída');
+    if (ok) m.fechar();
+  };
+
+  const m = modal({
+    titulo: existente ? p.nome : 'Nova pessoa',
+    subtitulo: eixo ? `${p.papel === 'referencia' ? 'Referência' : 'Equipe'} · ${eixo.nome}` : null,
+    cor: eixo ? eixo.cor : null,
+    nomeIcone: eixo ? eixo.icone : null,
+    corpo,
+    rodape: [
+      existente ? h('button', { type: 'button', class: 'btn btn-perigo', onclick: excluir }, 'Excluir') : null,
+      h('span', { class: 'espaco' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => m.fechar() }, 'Cancelar'),
+      h('button', { type: 'button', class: 'btn btn-primario', onclick: salvar }, existente ? 'Salvar ficha' : 'Adicionar pessoa'),
+    ],
+  });
+  if (!existente) nome.focus();
+}
+
+/* ---------- janela do eixo ---------- */
+
+function arvoreEquipe(eixoId) {
+  const membros = dados.pessoas.filter((p) => p.eixo_id === eixoId);
+  const ids = new Set(membros.map((p) => p.id));
+  const ordenar = (l) => l.sort((a, b) => (a.papel === 'referencia' ? -1 : 0) - (b.papel === 'referencia' ? -1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const visit = new Set();
+  const ramo = (lista) => h('ul', { class: 'arvore' }, ordenar(lista).filter((p) => !visit.has(p.id)).map((p) => {
+    visit.add(p.id);
+    const filhos = membros.filter((x) => x.superior_id === p.id && x.id !== p.id);
+    return h('li', {},
+      h('button', { type: 'button', class: `pessoa-btn${p.papel === 'referencia' ? ' ref' : ''}`, onclick: () => abrirPessoa(p.id) },
+        p.nome, p.papel === 'referencia' ? h('small', { text: 'referência' }) : null),
+      filhos.length ? ramo(filhos) : null);
+  }));
+  const raizes = membros.filter((p) => !p.superior_id || !ids.has(p.superior_id));
+  return membros.length ? ramo(raizes) : h('p', { class: 'vazio', text: 'Nenhuma pessoa neste eixo.' });
+}
+
+function abrirEixo(id) {
+  const e = eixoDe(id);
+  if (!e) return;
+  const nome = h('input', { type: 'text', value: e.nome });
+  const descritivo = h('textarea', { rows: 5, placeholder: 'O que este eixo faz, objetivos e forma de atuação' });
+  descritivo.value = e.descritivo || '';
+  const projetos = h('textarea', { rows: 4, placeholder: 'Um projeto por linha' });
+  projetos.value = e.projetos || '';
+  const etapas = dados.fluxo_etapas.filter((f) => f.eixo_ids.includes(e.id));
+  const ordemEtapa = (f) => dados.fluxo_etapas.indexOf(f) + 1;
+  const listaProjetos = (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
+
+  const corpo = h('div', { class: 'ficha' },
+    h('div', { class: 'secao destaque' },
+      h('h3', { text: 'Informações' }),
+      campo('Descritivo', descritivo),
+      listaProjetos.length ? h('div', { class: 'chips' }, listaProjetos.map((t) => h('span', { class: 'chip', style: `--cor:${e.cor}` }, t))) : null,
+      campo('Projetos', projetos, 'Um projeto por linha')),
+    h('div', { class: 'secao' },
+      h('div', { class: 'secao-cab' }, h('h3', { text: 'Equipe' }),
+        h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa neste eixo')),
+      arvoreEquipe(e.id)),
+    h('div', { class: 'secao' },
+      h('h3', { text: 'No fluxo metodológico' }),
+      etapas.length ? h('div', { class: 'chips' }, etapas.map((f) => h('span', { class: 'chip neutro' }, `Etapa ${ordemEtapa(f)} · ${f.titulo}`)))
+        : h('p', { class: 'vazio', text: 'Este eixo ainda não está em nenhuma etapa.' })),
+    secaoConexoes('eixo', e.id),
+    h('details', { class: 'secao mais' }, h('summary', {}, 'Renomear eixo'), campo('Nome do eixo', nome)));
+
+  const m = modal({
+    titulo: e.nome, subtitulo: 'Eixo', cor: e.cor, nomeIcone: e.icone, corpo, largo: true,
+    rodape: [
+      h('span', { class: 'espaco' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => m.fechar() }, 'Fechar'),
+      h('button', { type: 'button', class: 'btn btn-primario', onclick: async () => {
+        if (!nome.value.trim()) { aviso('Informe o nome do eixo.', 'erro'); return; }
+        if (await salvarEAtualizar(() => store.salvar('eixos', { ...e, nome: nome.value.trim(), descritivo: descritivo.value, projetos: projetos.value }), 'Eixo salvo')) m.fechar();
+      } }, 'Salvar eixo'),
+    ],
+  });
+}
+
+/* ---------- todas as conexões ---------- */
+
+function abrirConexoes() {
+  const corpo = h('div', { class: 'ficha' });
+  const desenhar = () => {
+    const entreEixos = dados.conexoes.filter((c) => c.origem_tipo === 'eixo' && c.destino_tipo === 'eixo');
+    const comPessoas = dados.conexoes.filter((c) => !(c.origem_tipo === 'eixo' && c.destino_tipo === 'eixo'));
+    const a = seletorAlvo(null);
+    a.setAttribute('aria-label', 'De');
+    const b = seletorAlvo(null);
+    b.setAttribute('aria-label', 'Para');
+    const desc = h('input', { type: 'text', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição' });
+    corpo.replaceChildren(
+      h('div', { class: 'secao destaque' },
+        h('h3', { text: 'Nova conexão' }),
+        h('p', { class: 'sutil', text: 'Ligue dois eixos, duas pessoas ou uma pessoa a um eixo.' }),
+        h('div', { class: 'con-nova tres' }, a, h('span', { class: 'con-seta', text: '↔' }), b),
+        h('div', { class: 'con-nova' }, desc,
+          h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: async () => { if (await criarConexao(a.value, b.value, desc.value)) desenhar(); } }, '+ Criar conexão'))),
+      h('div', { class: 'secao' },
+        h('h3', { text: `Entre eixos (${entreEixos.length})` }),
+        entreEixos.length ? h('ul', { class: 'con-lista' }, entreEixos.map((c) => linhaConexao(c, null))) : h('p', { class: 'vazio', text: 'Nenhuma.' })),
+      h('div', { class: 'secao' },
+        h('h3', { text: `Envolvendo pessoas (${comPessoas.length})` }),
+        comPessoas.length ? h('ul', { class: 'con-lista' }, comPessoas.map((c) => linhaConexao(c, null))) : h('p', { class: 'vazio', text: 'Nenhuma.' })));
+  };
+  desenhar();
+  modal({ titulo: 'Conexões', subtitulo: 'Entre eixos e entre pessoas', nomeIcone: 'link', corpo, largo: true });
+}
+
+/* ---------- edição do fluxo ---------- */
+
+function abrirFluxo() {
+  let etapas = dados.fluxo_etapas.map((f) => ({ ...f, eixo_ids: [...f.eixo_ids] }));
+  const removidas = new Set();
+  const lista = h('ol', { class: 'fluxo-edicao' });
+  const desenhar = () => {
+    lista.replaceChildren(...etapas.map((et, i) => {
+      const titulo = h('input', { type: 'text', value: et.titulo || '', placeholder: 'Título da etapa', 'aria-label': `Título da etapa ${i + 1}` });
+      titulo.addEventListener('input', () => { et.titulo = titulo.value; });
+      const desc = h('textarea', { rows: 2, placeholder: 'O que acontece nesta etapa', 'aria-label': `Descrição da etapa ${i + 1}` });
+      desc.value = et.descricao || '';
+      desc.addEventListener('input', () => { et.descricao = desc.value; });
+      const eixos = h('div', { class: 'chips seletor', role: 'group', 'aria-label': `Eixos da etapa ${i + 1}` }, dados.eixos.map((e) => {
+        const cb = h('input', { type: 'checkbox', checked: et.eixo_ids.includes(e.id) });
+        cb.addEventListener('change', () => {
+          et.eixo_ids = cb.checked ? [...et.eixo_ids, e.id] : et.eixo_ids.filter((x) => x !== e.id);
+        });
+        return h('label', { class: 'chip-check', style: `--cor:${e.cor}` }, cb, h('span', { text: e.sigla || e.nome }));
+      }));
+      const mover = (d) => { const j = i + d; if (j < 0 || j >= etapas.length) return; [etapas[i], etapas[j]] = [etapas[j], etapas[i]]; desenhar(); };
+      return h('li', { class: 'etapa-edicao' },
+        h('div', { class: 'etapa-edicao-cab' },
+          h('span', { class: 'etapa-num', text: String(i + 1) }), titulo,
+          h('button', { type: 'button', class: 'btn-icone', 'aria-label': 'Subir etapa', html: icone('subir', 16), disabled: i === 0, onclick: () => mover(-1) }),
+          h('button', { type: 'button', class: 'btn-icone', 'aria-label': 'Descer etapa', html: icone('descer', 16), disabled: i === etapas.length - 1, onclick: () => mover(1) }),
+          h('button', { type: 'button', class: 'btn-icone perigo', 'aria-label': 'Remover etapa', html: icone('lixo', 16), onclick: () => {
+            if (!confirm(`Remover a etapa "${et.titulo || i + 1}"?`)) return;
+            removidas.add(et.id); etapas = etapas.filter((x) => x !== et); desenhar();
+          } })),
+        desc, eixos);
+    }));
+  };
+  desenhar();
+  const corpo = h('div', { class: 'ficha' },
+    h('p', { class: 'sutil', text: 'Defina a ordem das etapas e quais eixos atuam em cada uma. O fluxo aparece acima do mapa, separado das conexões.' }),
+    lista,
+    h('button', { type: 'button', class: 'btn', onclick: () => { etapas.push({ id: uid('f'), titulo: '', descricao: '', eixo_ids: [] }); desenhar(); lista.lastElementChild.querySelector('input').focus(); } }, '+ Adicionar etapa'));
+  const m = modal({
+    titulo: 'Editar fluxo metodológico', nomeIcone: 'fluxo', corpo, largo: true,
+    rodape: [h('span', { class: 'espaco' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => m.fechar() }, 'Cancelar'),
+      h('button', { type: 'button', class: 'btn btn-primario', onclick: async () => {
+        const ok = await salvarEAtualizar(async () => {
+          for (const id of removidas) await store.excluir('fluxo_etapas', id);
+          for (let i = 0; i < etapas.length; i += 1) {
+            const et = etapas[i];
+            await store.salvar('fluxo_etapas', { id: et.id, ordem: i + 1, titulo: (et.titulo || '').trim() || `Etapa ${i + 1}`, descricao: et.descricao || '', eixo_ids: et.eixo_ids });
+          }
+        }, 'Fluxo salvo');
+        if (ok) m.fechar();
+      } }, 'Salvar fluxo')],
+  });
+}
+
+/* ---------- usuários autorizados ---------- */
+
+async function abrirUsuarios() {
+  const corpo = h('div', { class: 'ficha' });
+  const desenhar = async () => {
+    let lista = [];
+    try { lista = await store.listarUsuarios(); } catch (e) { erro(e); }
+    const email = h('input', { type: 'email', placeholder: 'email@exemplo.org', 'aria-label': 'E-mail a autorizar' });
+    const admin = h('input', { type: 'checkbox' });
+    corpo.replaceChildren(
+      h('div', { class: 'secao destaque' },
+        h('h3', { text: 'Autorizar novo e-mail' }),
+        h('div', { class: 'con-nova' }, email,
+          h('label', { class: 'check' }, admin, h('span', { text: 'Administrador' })),
+          h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: async () => {
+            if (!email.value.includes('@')) { aviso('Informe um e-mail válido.', 'erro'); return; }
+            try { await store.adicionarUsuario(email.value, admin.checked); aviso('E-mail autorizado'); desenhar(); } catch (e) { erro(e); }
+          } }, '+ Autorizar')),
+        h('p', { class: 'sutil', text: 'A pessoa entra com o próprio e-mail e recebe um link de acesso.' })),
+      h('div', { class: 'secao' },
+        h('h3', { text: `Pessoas autorizadas (${lista.length})` }),
+        h('ul', { class: 'con-lista' }, lista.map((u) => h('li', { class: 'con-linha' },
+          h('span', { class: 'con-nome' }, u.email, u.admin ? h('small', { class: 'selo', text: 'admin' }) : null),
+          (usuario && u.email === (usuario.email || '').toLowerCase()) ? h('small', { class: 'sutil', text: 'você' })
+            : h('button', { type: 'button', class: 'btn-icone perigo', 'aria-label': `Remover ${u.email}`, html: icone('lixo', 16), onclick: async () => {
+              if (!confirm(`Remover o acesso de ${u.email}?`)) return;
+              try { await store.removerUsuario(u.email); aviso('Acesso removido'); desenhar(); } catch (e) { erro(e); }
+            } }))))));
+  };
+  modal({ titulo: 'Usuários autorizados', nomeIcone: 'usuarios', corpo });
+  await desenhar();
+}
+
+iniciar();
