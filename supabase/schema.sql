@@ -103,6 +103,10 @@ $$;
 revoke all on function public.meu_acesso() from public, anon;
 grant execute on function public.meu_acesso() to authenticated;
 
+-- Acesso pela API só para quem fez login; as políticas abaixo decidem o resto
+revoke all on public.autorizados, public.eixos, public.pessoas, public.conexoes, public.fluxo_etapas from anon;
+grant select, insert, update, delete on public.autorizados, public.eixos, public.pessoas, public.conexoes, public.fluxo_etapas to authenticated;
+
 alter table public.autorizados enable row level security;
 alter table public.eixos enable row level security;
 alter table public.pessoas enable row level security;
