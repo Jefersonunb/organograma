@@ -12,10 +12,12 @@ let usuario = null;
 let acesso = { autorizado: false, admin: false };
 let dados = { eixos: [], pessoas: [], conexoes: [], fluxo_etapas: [] };
 let layout = new Map();
+let geo = { setor: 40, R: 215, rMax: 430, rSetor: 490 };
 const ui = {
   camadas: { hier: true, eixos: true, pessoas: true },
   vista: { x: 0, y: 0, k: 1 },
   etapaAtiva: null,
+  filtroEixo: null,
   busca: '',
 };
 let refs = {}; // elementos da tela principal
@@ -249,17 +251,75 @@ function montarEstrutura() {
   refs.fluxo = h('section', { class: 'fluxo', 'aria-labelledby': 'titulo-fluxo' });
   refs.mapa = h('div', { class: 'mapa' });
   refs.legenda = montarLegenda();
+  refs.filtros = h('div', { class: 'filtros', role: 'group', 'aria-label': 'Destacar um eixo' });
+  refs.ficha = h('div', { class: 'ficha-rapida', role: 'tooltip', hidden: true });
+  refs.fluxoMini = h('nav', { class: 'fluxo-mini', 'aria-label': 'Fluxo metodológico' });
+  refs.btnTela = botaoIcone('expandir', 'Tela cheia', alternarTelaCheia, 'btn btn-peq btn-tela');
   const zoom = h('div', { class: 'zoom' },
     h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Aproximar', html: icone('mais', 18), onclick: () => zoomCentro(1.25) }),
     h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Afastar', html: icone('menos', 18), onclick: () => zoomCentro(0.8) }),
     h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Enquadrar tudo', html: icone('centro', 18), onclick: () => { ui.vista = { x: 0, y: 0, k: 1 }; aplicarVista(); } }));
 
-  $app.replaceChildren(topo, banner || '', refs.fluxo,
-    h('main', { class: 'area-mapa' },
-      h('div', { class: 'cabecalho-mapa' },
-        h('h2', { text: 'Mapa de eixos e conexões' }),
-        h('p', { class: 'sutil', text: 'Clique em um eixo ou em um nome para ver e editar. Arraste para mover; use a roda do mouse ou dois dedos para aproximar.' })),
-      refs.mapa, zoom, refs.legenda));
+  refs.area = h('main', { class: 'area-mapa' },
+    h('div', { class: 'cabecalho-mapa' },
+      h('div', { class: 'cab-linha' },
+        h('div', { class: 'cab-textos' },
+          h('h2', { text: 'Mapa de eixos e conexões' }),
+          h('p', { class: 'sutil', text: 'Clique em um eixo ou nome para ver e editar. Arraste para mover; aproxime para ver os nomes da equipe.' })),
+        refs.btnTela),
+      refs.filtros,
+      refs.legenda),
+    refs.mapa, zoom, refs.ficha, refs.fluxoMini);
+  $app.replaceChildren(topo, banner || '', refs.fluxo, refs.area);
+
+  if (!ui.ouvintesGlobais) {
+    ui.ouvintesGlobais = true;
+    document.addEventListener('fullscreenchange', sincronizarTelaCheia);
+    document.addEventListener('webkitfullscreenchange', sincronizarTelaCheia);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && emTelaCheia() && !$modais.childElementCount) definirTelaCheia(false);
+    });
+    let t;
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(aplicarVista, 120); });
+  }
+}
+
+/* ---------- tela cheia ---------- */
+
+function emTelaCheia() { return !!(refs.area && refs.area.classList.contains('tela-cheia')); }
+function fullscreenNativo() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+
+function definirTelaCheia(ligar) {
+  if (!refs.area) return;
+  refs.area.classList.toggle('tela-cheia', ligar);
+  document.body.classList.toggle('com-tela-cheia', ligar);
+  const texto = ligar ? 'Sair da tela cheia' : 'Tela cheia';
+  refs.btnTela.querySelector('.txt').textContent = texto;
+  refs.btnTela.setAttribute('aria-label', texto);
+  refs.btnTela.setAttribute('title', ligar ? 'Sair da tela cheia (Esc)' : 'Tela cheia');
+  refs.btnTela.querySelector('.ico').innerHTML = icone(ligar ? 'recolher' : 'expandir', 16);
+  esconderFicha();
+  if (!ligar && fullscreenNativo()) {
+    const sair = document.exitFullscreen || document.webkitExitFullscreen;
+    if (sair) { try { sair.call(document); } catch (e) { /* ignora */ } }
+  }
+  requestAnimationFrame(() => requestAnimationFrame(aplicarVista));
+}
+
+async function alternarTelaCheia() {
+  if (emTelaCheia()) { definirTelaCheia(false); return; }
+  definirTelaCheia(true);
+  // a página inteira vai para tela cheia, para que as janelas de edição continuem visíveis
+  const raiz = document.documentElement;
+  const pedir = raiz.requestFullscreen || raiz.webkitRequestFullscreen;
+  if (pedir) {
+    try { await pedir.call(raiz); } catch (e) { /* sem suporte (ex.: iPhone): fica no modo ampliado */ }
+  }
+}
+
+function sincronizarTelaCheia() {
+  if (!fullscreenNativo() && emTelaCheia()) definirTelaCheia(false);
+  else requestAnimationFrame(aplicarVista);
 }
 
 function montarLegenda() {
@@ -268,21 +328,48 @@ function montarLegenda() {
     cb.addEventListener('change', () => { ui.camadas[chaveCamada] = cb.checked; aplicarCamadas(); });
     return h('label', { class: 'leg-item' }, cb, amostra, h('span', { text: texto }));
   };
-  const linha = (cls) => h('span', { class: 'amostra', html: `<svg width="34" height="10" aria-hidden="true"><path class="${cls}" d="M2 5 H32"/></svg>` });
+  const amostra = (svg) => h('span', { class: 'amostra', html: `<svg width="34" height="20" aria-hidden="true">${svg}</svg>` });
   return h('aside', { class: 'legenda', 'aria-label': 'Legenda do mapa' },
     h('div', { class: 'leg-titulo', text: 'Legenda' }),
-    h('div', { class: 'leg-item' }, h('span', { class: 'amostra', html: '<svg width="34" height="20" aria-hidden="true"><circle cx="17" cy="10" r="9" fill="#3B5BA9"/></svg>' }), h('span', { text: 'Eixo' })),
-    h('div', { class: 'leg-item' }, h('span', { class: 'amostra', html: '<svg width="34" height="20" aria-hidden="true"><circle cx="17" cy="10" r="8" fill="#E3E8F4" stroke="#3B5BA9" stroke-width="2.5"/></svg>' }), h('span', { text: 'Referência do eixo' })),
-    h('div', { class: 'leg-item' }, h('span', { class: 'amostra', html: '<svg width="34" height="20" aria-hidden="true"><circle cx="17" cy="10" r="6" fill="#fff" stroke="#3B5BA9" stroke-width="2"/></svg>' }), h('span', { text: 'Equipe' })),
+    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="9" fill="#3B5BA9"/>'), h('span', { text: 'Eixo' })),
+    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8" fill="#E3E8F4" stroke="#3B5BA9" stroke-width="2.5"/>'), h('span', { text: 'Referência' })),
+    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="5.5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Equipe' })),
+    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8.5" fill="none" stroke="#D9632B" stroke-width="2.5"/><circle cx="17" cy="10" r="5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Atua em outro eixo' })),
     h('div', { class: 'leg-sep' }),
-    toggle('hier', 'Subníveis (equipe)', linha('l-hier-amostra')),
-    toggle('eixos', 'Conexão entre eixos', linha('l-eixo-amostra')),
-    toggle('pessoas', 'Conexão de pessoa', linha('l-pes-amostra')));
+    toggle('hier', 'Subníveis', amostra('<path d="M2 10 H32" stroke="#3B5BA9" stroke-width="1.6" opacity=".7"/>')),
+    toggle('eixos', 'Eixos que trabalham juntos', amostra('<path d="M3 10 H31" stroke="#8792A6" stroke-width="7" stroke-linecap="round" opacity=".5"/>')),
+    toggle('pessoas', 'Pessoa ligada a outro eixo', amostra('<path d="M2 10 H32" stroke="#D9632B" stroke-width="2" stroke-dasharray="6 5"/>')));
+}
+
+function renderFiltros() {
+  if (!refs.filtros) return;
+  refs.filtros.replaceChildren(...dados.eixos.map((e) => {
+    const ativo = ui.filtroEixo === e.id;
+    return h('button', {
+      type: 'button', class: `chip-filtro${ativo ? ' ativo' : ''}`, style: `--cor:${e.cor}`, 'aria-pressed': ativo ? 'true' : 'false',
+      title: ativo ? 'Mostrar todos os eixos' : `Destacar ${e.nome}`,
+      onclick: () => { ui.filtroEixo = ativo ? null : e.id; renderFiltros(); aplicarBusca(); },
+    }, h('i', {}), e.sigla || e.nome);
+  }));
+}
+
+function renderFluxoMini() {
+  if (!refs.fluxoMini) return;
+  const etapas = dados.fluxo_etapas;
+  refs.fluxoMini.replaceChildren(...etapas.map((et, i) => {
+    const ativo = ui.etapaAtiva === et.id;
+    return h('button', {
+      type: 'button', class: `mini-etapa${ativo ? ' ativa' : ''}`, 'aria-pressed': ativo ? 'true' : 'false',
+      title: et.descricao || et.titulo,
+      onclick: () => { ui.etapaAtiva = ativo ? null : et.id; renderFluxo(); aplicarBusca(); },
+    }, h('b', { text: String(i + 1) }), et.titulo || `Etapa ${i + 1}`);
+  }), etapas.length > 1 ? h('span', { class: 'mini-ciclo', html: icone('ciclo', 16), title: 'O fluxo recomeça na etapa 1' }) : '');
 }
 
 function renderTudo() {
   if (!refs.mapa) return;
   renderFluxo();
+  renderFiltros();
   renderMapa();
 }
 
@@ -323,6 +410,7 @@ function renderFluxo() {
         h('p', { class: 'sutil', text: 'Ordem de trabalho entre os eixos. Clique numa etapa para destacar seus eixos no mapa.' })),
       botaoIcone('fluxo', 'Editar fluxo', abrirFluxo, 'btn btn-peq')),
     etapas.length ? lista : h('p', { class: 'vazio', text: 'Nenhuma etapa cadastrada. Use "Editar fluxo" para criar.' }));
+  renderFluxoMini();
 }
 
 /* ---------- mapa ---------- */
@@ -337,12 +425,13 @@ function calcularLayout() {
   const eixos = dados.eixos;
   const n = Math.max(eixos.length, 1);
   const setor = 360 / n;
-  const R = 300;
-  const RAIOS = [R, R + 135, R + 240, R + 335, R + 415, R + 480];
+  const R = 215;
+  const RAIOS = [R, R + 120, R + 215, R + 300, R + 372, R + 432];
+  let rMax = R + 215;
 
   eixos.forEach((e, k) => {
     const a = -90 + setor * k;
-    pos.set(chave('eixo', e.id), { ...polar(R, a), a, tipo: 'eixo', r: 64, item: e });
+    pos.set(chave('eixo', e.id), { ...polar(R, a), a, tipo: 'eixo', r: 46, item: e, num: k + 1 });
     const membros = dados.pessoas.filter((p) => p.eixo_id === e.id);
     const ids = new Set(membros.map((p) => p.id));
     const ordenar = (l) => l.sort((x, y) => (x.papel === 'referencia' ? -1 : 0) - (y.papel === 'referencia' ? -1 : 0) || x.nome.localeCompare(y.nome, 'pt-BR'));
@@ -361,14 +450,14 @@ function calcularLayout() {
       const arr = [...semFilhos];
       arr.splice(Math.floor(semFilhos.length / 2), 0, ...comFilhos);
       arr.forEach((p) => visitados.add(p.id));
-      // sub-equipes abrem para fora do grupo, para não cruzar com as irmãs
       const centroAj = centro + lado * st * (arr.length - 1) / 2;
       arr.forEach((p, i) => {
         const ang = centroAj + st * (i - (arr.length - 1) / 2);
         const temFilhos = filhosDe(p.id).length > 0;
+        rMax = Math.max(rMax, RAIOS[nv]);
         pos.set(chave('pessoa', p.id), {
           ...polar(RAIOS[nv], ang), a: ang, tipo: 'pessoa', item: p, pai, nivel,
-          r: p.papel === 'referencia' ? 26 : temFilhos ? 19 : 15, cor: e.cor, temFilhos,
+          r: p.papel === 'referencia' ? 24 : temFilhos ? 17 : 12, cor: e.cor, temFilhos,
         });
         colocar(filhosDe(p.id), ang, nivel + 1, chave('pessoa', p.id), Math.sign(Math.round((ang - a) * 10)));
       });
@@ -379,9 +468,17 @@ function calcularLayout() {
   const semEixo = dados.pessoas.filter((p) => !pos.has(chave('pessoa', p.id)));
   semEixo.forEach((p, i) => {
     const ang = 90 + (i - (semEixo.length - 1) / 2) * 12;
-    pos.set(chave('pessoa', p.id), { ...polar(150, ang), a: ang, tipo: 'pessoa', item: p, pai: null, nivel: 1, r: 15, cor: '#888' });
+    pos.set(chave('pessoa', p.id), { ...polar(130, ang), a: ang, tipo: 'pessoa', item: p, pai: null, nivel: 1, r: 12, cor: '#888' });
   });
+  geo = { setor, R, rMax, rSetor: rMax + 60 };
   return pos;
+}
+
+function arcoSetor(a0, a1, r0, r1) {
+  const p0 = polar(r0, a0); const p1 = polar(r1, a0); const p2 = polar(r1, a1); const p3 = polar(r0, a1);
+  const grande = a1 - a0 > 180 ? 1 : 0;
+  const f = (v) => v.toFixed(1);
+  return `M${f(p0.x)} ${f(p0.y)}L${f(p1.x)} ${f(p1.y)}A${r1} ${r1} 0 ${grande} 1 ${f(p2.x)} ${f(p2.y)}L${f(p3.x)} ${f(p3.y)}A${r0} ${r0} 0 ${grande} 0 ${f(p0.x)} ${f(p0.y)}Z`;
 }
 
 function curva(p1, p2, r1, r2, f) {
@@ -410,23 +507,42 @@ function segmento(p1, p2, r1, r2) {
   };
 }
 
+function pessoasPonte() {
+  const set = new Set();
+  dados.conexoes.forEach((c) => {
+    if (c.origem_tipo === 'pessoa') set.add(chave('pessoa', c.origem_id));
+    if (c.destino_tipo === 'pessoa') set.add(chave('pessoa', c.destino_id));
+  });
+  return set;
+}
+
 function renderMapa() {
   layout = calcularLayout();
-  let x0 = Infinity; let y0 = Infinity; let x1 = -Infinity; let y1 = -Infinity;
-  layout.forEach((v) => {
-    const mx = v.r + (v.tipo === 'pessoa' ? 48 : 12);
-    const my = v.r + (v.tipo === 'pessoa' ? 30 : 12);
-    x0 = Math.min(x0, v.x - mx); x1 = Math.max(x1, v.x + mx);
-    y0 = Math.min(y0, v.y - my); y1 = Math.max(y1, v.y + my);
-  });
-  if (!Number.isFinite(x0)) { x0 = -400; y0 = -400; x1 = 400; y1 = 400; }
-  const caixa = `${(x0 - 20).toFixed(0)} ${(y0 - 20).toFixed(0)} ${(x1 - x0 + 40).toFixed(0)} ${(y1 - y0 + 40).toFixed(0)}`;
-  const svg = s('svg', { viewBox: caixa, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
+  const ponte = pessoasPonte();
+  const rS = geo.rSetor;
+  const rRotulo = rS + 26;
+  const lim = rRotulo + 200;
+  const svg = s('svg', { viewBox: `${-lim} ${-(rRotulo + 50)} ${lim * 2} ${(rRotulo + 50) * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
   const vp = s('g', { class: 'vp' });
+  const gSetores = s('g', { class: 'cam-setores' });
   const gHier = s('g', { class: 'cam-hier' });
   const gEixo = s('g', { class: 'cam-eixo' });
+  const gCentro = s('g', { class: 'cam-centro' });
   const gPes = s('g', { class: 'cam-pes' });
   const gNos = s('g', { class: 'cam-nos' });
+
+  // setores coloridos e nomes dos eixos na borda
+  layout.forEach((v, k) => {
+    if (v.tipo !== 'eixo') return;
+    const meio = geo.setor * 0.48;
+    gSetores.append(s('path', { d: arcoSetor(v.a - meio, v.a + meio, 112, rS), class: 'setor', fill: v.item.cor, stroke: v.item.cor, 'data-k': k }));
+    const cos = Math.cos((v.a * Math.PI) / 180);
+    const sen = Math.sin((v.a * Math.PI) / 180);
+    const p = polar(rRotulo, v.a);
+    const ancora = cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle';
+    const t = s('text', { class: 'txt-setor', x: p.x.toFixed(1), y: (p.y + (sen > 0.3 ? 18 : sen < -0.3 ? 0 : 8)).toFixed(1), 'text-anchor': ancora, fill: v.item.cor, 'data-k': k, text: v.item.sigla || v.item.nome });
+    gSetores.append(t);
+  });
 
   // subníveis (hierarquia)
   layout.forEach((v, k) => {
@@ -444,23 +560,25 @@ function renderMapa() {
     if (!a || !b || ka === kb) return;
     const entreEixos = c.origem_tipo === 'eixo' && c.destino_tipo === 'eixo';
     const path = s('path', {
-      d: curva(a, b, a.r, b.r, entreEixos ? 0.3 : 0.55),
+      d: curva(a, b, a.r, b.r, entreEixos ? 0 : 0.55),
       class: entreEixos ? 'l-eixo' : 'l-pes',
+      stroke: entreEixos ? (a.item.cor || '#8792A6') : null,
       'data-k': `${ka} ${kb}`,
     });
     path.append(s('title', { text: `${rotulo(ka)} ↔ ${rotulo(kb)}${c.descricao ? ' — ' + c.descricao : ''}` }));
     (entreEixos ? gEixo : gPes).append(path);
   });
 
-  // nós
-  layout.forEach((v, k) => {
-    if (v.tipo === 'eixo') gNos.append(noEixo(v, k));
-  });
-  layout.forEach((v, k) => {
-    if (v.tipo === 'pessoa') gNos.append(noPessoa(v, k));
-  });
+  // centro da rede
+  gCentro.append(s('circle', { r: 84, class: 'hub' }));
+  gCentro.append(s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: -4, text: String(dados.pessoas.length) }));
+  gCentro.append(s('text', { class: 'txt-hub', 'text-anchor': 'middle', y: 20, text: 'pessoas' }));
+  gCentro.append(s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 40, text: `${dados.eixos.length} eixos` }));
 
-  vp.append(gHier, gEixo, gPes, gNos);
+  layout.forEach((v, k) => { if (v.tipo === 'eixo') gNos.append(noEixo(v, k)); });
+  layout.forEach((v, k) => { if (v.tipo === 'pessoa') gNos.append(noPessoa(v, k, ponte.has(k))); });
+
+  vp.append(gSetores, gHier, gEixo, gCentro, gPes, gNos);
   svg.append(vp);
   refs.svg = svg;
   refs.vp = vp;
@@ -477,47 +595,107 @@ function noEixo(v, k) {
     class: 'no no-eixo', transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
     'data-k': k, tabindex: '0', role: 'button', 'aria-label': `Eixo ${e.nome}: abrir detalhes`,
   });
-  g.append(s('circle', { r: v.r + 6, class: 'halo', fill: tint(e.cor, 0.18) }));
+  g.append(s('circle', { r: v.r + 7, class: 'halo', fill: tint(e.cor, 0.22) }));
   g.append(s('circle', { r: v.r, fill: e.cor, class: 'corpo' }));
-  const ic = s('g', { transform: 'translate(-13 -46) scale(1.08)', fill: 'none', stroke: '#fff', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const ic = s('g', { transform: 'translate(-13 -31) scale(1.08)', fill: 'none', stroke: '#fff', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   ic.innerHTML = ICONES[e.icone] || ICONES.padrao;
   g.append(ic);
-  const linhas = quebrar(e.nome, 11);
-  const t = s('text', { class: 'txt-eixo', 'text-anchor': 'middle', y: (linhas.length === 1 ? 14 : linhas.length === 2 ? 8 : 2) });
-  linhas.forEach((l, i) => t.append(s('tspan', { x: 0, dy: i === 0 ? 0 : 17, text: l })));
-  g.append(t);
-  g.append(s('title', { text: `${e.nome} — clique para ver descritivo e projetos` }));
+  g.append(s('text', { class: 'txt-num', 'text-anchor': 'middle', y: 22, text: String(v.num).padStart(2, '0') }));
   ligarNo(g, k);
   return g;
 }
 
-function noPessoa(v, k) {
+function noPessoa(v, k, ehPonte) {
   const p = v.item;
   const ref = p.papel === 'referencia';
   const g = s('g', {
-    class: `no no-pessoa${ref ? ' ref' : ''}`, transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
-    'data-k': k, tabindex: '0', role: 'button', 'aria-label': `${p.nome}: abrir ficha`,
+    class: `no no-pessoa${ref ? ' ref' : ''}${ehPonte ? ' ponte' : ''}`, transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
+    'data-k': k, tabindex: '0', role: 'button', 'aria-label': `${p.nome}${ehPonte ? ', atua em outro eixo' : ''}: abrir ficha`,
   });
+  if (ehPonte) g.append(s('circle', { r: v.r + 4.5, class: 'anel-ponte' }));
   g.append(s('circle', {
     r: v.r, class: 'corpo',
-    fill: ref || v.temFilhos ? tint(v.cor, ref ? 0.16 : 0.1) : '#fff',
+    fill: ref || v.temFilhos ? tint(v.cor, ref ? 0.18 : 0.1) : '#fff',
     stroke: v.cor, 'stroke-width': ref ? 2.5 : 2,
   }));
   if (ref) g.append(s('text', { class: 'txt-ini', 'text-anchor': 'middle', y: 6, fill: v.cor, text: iniciais(p.nome) }));
-  // rótulo fora do círculo, do lado de fora do anel
   const fora = Math.sin((v.a * Math.PI) / 180) > 0.2;
+  const folga = v.r + (ehPonte ? 5 : 0);
   g.append(s('text', {
-    class: `txt-nome${ref ? ' forte' : ''}`, 'text-anchor': 'middle',
-    y: fora ? v.r + 19 : -(v.r + 8), text: p.nome,
+    class: `txt-nome${ref ? ' forte' : ' membro'}`, 'text-anchor': 'middle',
+    y: fora ? folga + 19 : -(folga + 8), text: p.nome,
   }));
-  g.append(s('title', { text: `${p.nome} — clique para ver formação, experiência e bolsa` }));
   ligarNo(g, k);
   return g;
 }
 
+/* ---------- ficha rápida (ao passar o mouse) ---------- */
+
+function resumir(t, n) {
+  const x = (t || '').trim().replace(/\s+/g, ' ');
+  return x.length > n ? x.slice(0, n - 1) + '…' : x;
+}
+
+function mostrarFicha(k, g) {
+  const ficha = refs.ficha;
+  const item = itemDaChave(k);
+  if (!ficha || !item) return;
+  const linha = (rot, val) => h('div', { class: 'fr-linha' }, h('span', { class: 'fr-rot', text: rot }),
+    val ? h('span', { text: val }) : h('span', { class: 'fr-vazio', text: 'não informado' }));
+  let partes;
+  if (k.startsWith('e:')) {
+    const n = dados.pessoas.filter((p) => p.eixo_id === item.id).length;
+    const projetos = (item.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    partes = [
+      h('div', { class: 'fr-cab' },
+        h('span', { class: 'fr-av', style: `background:${item.cor};color:#fff`, html: icone(item.icone, 16, '#fff') }),
+        h('div', {}, h('strong', { text: item.nome }), h('small', { text: `Eixo · ${n} ${n === 1 ? 'pessoa' : 'pessoas'}` }))),
+      linha('Descritivo', resumir(item.descritivo, 150)),
+      linha('Projetos', projetos.join(', ')),
+    ];
+  } else {
+    const e = eixoDe(item.eixo_id);
+    const cor = e ? e.cor : '#888';
+    const outros = [];
+    dados.conexoes.forEach((c) => {
+      const a = chave(c.origem_tipo, c.origem_id);
+      const b = chave(c.destino_tipo, c.destino_id);
+      if (a === k) outros.push(rotulo(b));
+      else if (b === k) outros.push(rotulo(a));
+    });
+    partes = [
+      h('div', { class: 'fr-cab' },
+        h('span', { class: 'fr-av', style: `background:${tint(cor, 0.18)};color:${cor}`, text: iniciais(item.nome) }),
+        h('div', {}, h('strong', { text: item.nome }), h('small', { text: `${item.papel === 'referencia' ? 'Referência' : 'Equipe'}${e ? ' · ' + e.nome : ''}` }))),
+      linha('Formação', resumir(item.formacao, 110)),
+      linha('Bolsa', resumir(item.bolsa, 80)),
+      outros.length ? h('div', { class: 'fr-ponte', text: `Também em: ${outros.join(', ')}` }) : null,
+    ];
+  }
+  partes.push(h('div', { class: 'fr-dica', text: 'Clique para abrir e editar' }));
+  ficha.replaceChildren(...partes.filter(Boolean));
+  ficha.hidden = false;
+  const r = g.getBoundingClientRect();
+  const area = refs.area.getBoundingClientRect();
+  const larg = ficha.offsetWidth;
+  const alt = ficha.offsetHeight;
+  let x = r.right - area.left + 12;
+  if (x + larg > area.width - 8) x = r.left - area.left - larg - 12;
+  let y = r.top - area.top - 6;
+  y = Math.max(8, Math.min(y, area.height - alt - 8));
+  ficha.style.left = `${Math.max(8, x)}px`;
+  ficha.style.top = `${y}px`;
+}
+
+function esconderFicha() { if (refs.ficha) refs.ficha.hidden = true; }
+
 function ligarNo(g, k) {
-  g.addEventListener('pointerenter', () => { if (!ui.arrastando) destacar(relacionados(k)); });
-  g.addEventListener('pointerleave', () => { if (!ui.arrastando) aplicarBusca(); });
+  g.addEventListener('pointerenter', (ev) => {
+    if (ui.arrastando) return;
+    destacar(relacionados(k));
+    if (ev.pointerType === 'mouse') mostrarFicha(k, g);
+  });
+  g.addEventListener('pointerleave', () => { esconderFicha(); if (!ui.arrastando) aplicarBusca(); });
   g.addEventListener('focus', () => destacar(relacionados(k)));
   g.addEventListener('blur', () => aplicarBusca());
   g.addEventListener('keydown', (ev) => {
@@ -561,23 +739,32 @@ function destacar(set) {
 
 function aplicarBusca() {
   const termo = normalizar(ui.busca.trim());
-  let set = null;
+  const conjuntos = [];
   if (ui.etapaAtiva) {
     const et = dados.fluxo_etapas.find((f) => f.id === ui.etapaAtiva);
     if (et) {
-      set = new Set();
+      const set = new Set();
       et.eixo_ids.forEach((id) => {
         set.add(chave('eixo', id));
         dados.pessoas.filter((p) => p.eixo_id === id).forEach((p) => set.add(chave('pessoa', p.id)));
       });
+      conjuntos.push(set);
     }
+  }
+  if (ui.filtroEixo && eixoDe(ui.filtroEixo)) {
+    const set = new Set();
+    const base = [chave('eixo', ui.filtroEixo), ...dados.pessoas.filter((p) => p.eixo_id === ui.filtroEixo).map((p) => chave('pessoa', p.id))];
+    base.forEach((k) => relacionados(k).forEach((x) => set.add(x)));
+    conjuntos.push(set);
   }
   if (termo) {
     const achados = new Set();
-    dados.eixos.forEach((e) => { if (normalizar(e.nome).includes(termo)) achados.add(chave('eixo', e.id)); });
+    dados.eixos.forEach((e) => { if (normalizar(e.nome).includes(termo) || normalizar(e.sigla).includes(termo)) achados.add(chave('eixo', e.id)); });
     dados.pessoas.forEach((p) => { if (normalizar(p.nome).includes(termo)) achados.add(chave('pessoa', p.id)); });
-    set = set ? new Set([...achados].filter((x) => set.has(x))) : achados;
+    conjuntos.push(achados);
   }
+  let set = null;
+  conjuntos.forEach((c) => { set = set ? new Set([...set].filter((x) => c.has(x))) : c; });
   destacar(set);
 }
 
@@ -589,7 +776,12 @@ function aplicarCamadas() {
 }
 
 function aplicarVista() {
-  if (refs.vp) refs.vp.setAttribute('transform', `translate(${ui.vista.x.toFixed(1)} ${ui.vista.y.toFixed(1)}) scale(${ui.vista.k.toFixed(3)})`);
+  if (!refs.vp) return;
+  refs.vp.setAttribute('transform', `translate(${ui.vista.x.toFixed(1)} ${ui.vista.y.toFixed(1)}) scale(${ui.vista.k.toFixed(3)})`);
+  // nomes da equipe aparecem quando o mapa está perto o bastante para lê-los
+  const ctm = refs.svg && refs.svg.getScreenCTM();
+  const escala = (ctm ? ctm.a : 1) * ui.vista.k;
+  refs.svg.classList.toggle('perto', escala >= 0.62);
 }
 
 function paraSvg(svg, cx, cy) {
@@ -622,10 +814,12 @@ function configurarInteracao(svg) {
 
   svg.addEventListener('wheel', (ev) => {
     ev.preventDefault();
+    esconderFicha();
     zoomEm(ev.clientX, ev.clientY, Math.exp(-ev.deltaY * 0.0015));
   }, { passive: false });
 
   svg.addEventListener('pointerdown', (ev) => {
+    esconderFicha();
     pontos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pontos.size === 1) {
       const alvo = ev.target.closest ? ev.target.closest('.no') : null;
