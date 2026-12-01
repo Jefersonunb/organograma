@@ -6,6 +6,6 @@
 // Com os dois campos vazios, a aplicação roda em MODO DEMONSTRAÇÃO:
 // sem login, e as edições ficam salvas só no navegador de quem está usando.
 window.APP_CONFIG = {
-  SUPABASE_URL: '',
-  SUPABASE_ANON_KEY: '',
+  SUPABASE_URL: 'https://urhvebkbsionalncvhem.supabase.co',
+  SUPABASE_ANON_KEY: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVyaHZlYmtic2lvbmFsbmN2aGVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYwNzY4NjgsImV4cCI6MjExMTY1Mjg2OH0.5OdtUB3TKMYcZZ5UyQ0ZLx0TT-u57mwmDDbxs22UgpU',
 };
