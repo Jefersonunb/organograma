@@ -2,7 +2,7 @@
 
 Aplicação web que mostra os **eixos** da equipe e suas **conexões**, com as pessoas de cada eixo em subníveis. Tem também o **fluxo metodológico** de trabalho entre os eixos.
 
-- **Clique num nome** para abrir a ficha da pessoa. Formação, experiência e bolsa são editáveis, assim como a posição dela no organograma e as conexões.
+- **Clique num nome** para abrir a ficha da pessoa. Formação e experiência são editáveis, assim como a posição dela no organograma e as conexões. O campo **Bolsa** é restrito às chefias (veja abaixo).
 - **Clique num eixo** para abrir o descritivo e os projetos (editáveis), a equipe, as etapas do fluxo em que o eixo atua e as conexões dele.
 - **Conexões**: podem ligar dois eixos, duas pessoas, ou uma pessoa a um eixo. Para criar ou apagar, use o botão *Conexões* ou a seção de conexões de cada popup.
 - **Fluxo metodológico**: fica numa faixa própria acima do mapa, separada das conexões. Clicar numa etapa destaca os eixos dela no mapa, e o botão *Editar fluxo* muda etapas, ordem e eixos.
@@ -11,6 +11,21 @@ Aplicação web que mostra os **eixos** da equipe e suas **conexões**, com as p
 Os dados iniciais foram transcritos do quadro da equipe de 30/11/2026. Os itens marcados *(a confirmar)* vieram de uma leitura incerta do quadro. O fluxo metodológico é uma **proposta inicial** e pode ser editado.
 
 ---
+
+## Campo Bolsa: restrito às chefias
+
+O campo **Bolsa** de todas as pessoas é protegido por uma **senha das chefias**, separada do login.
+
+- **Definir a senha:** uma chefia, na primeira vez, clica em **Chefias** no topo e define a senha. Quem desenvolve ou administra o sistema não participa e não conhece essa senha.
+- **Cifrado no navegador:** o valor é cifrado com AES-256-GCM, com chave derivada da senha (PBKDF2-SHA256, 600 mil iterações), antes de sair do computador. O banco guarda só o texto cifrado, então nem o desenvolvedor nem quem administra o Supabase consegue ler as bolsas.
+- **Desbloquear:** na ficha da pessoa, ou em **Chefias**, a chefia digita a senha e vê e edita o campo até bloquear ou fechar a página.
+- **Trocar a senha:** fica em **Chefias**, já desbloqueado. Todas as bolsas são cifradas de novo.
+- **Senha perdida:** as bolsas não podem ser recuperadas por ninguém. Guarde a senha num cofre de senhas e com mais de uma chefia.
+- **Limites:**
+  - Quem tem acesso ao banco consegue *apagar* um valor cifrado, mas não lê-lo nem forjá-lo.
+  - Quem controla o código do site poderia, em tese, alterá-lo para capturar a senha. Se isso for uma preocupação, alguém de confiança das chefias deve revisar as atualizações do código.
+
+Em instalações já existentes, rode uma vez `supabase/migracao-002-cofre.sql` no SQL Editor. Instalações novas já recebem essa parte pelo `schema.sql`.
 
 ## Como funciona a segurança
 
@@ -80,6 +95,7 @@ insert into public.autorizados (email, admin) values ('pessoa@exemplo.org', fals
 - **Cadastro de contas**: qualquer e-mail pode pedir o link, mas só os autorizados veem dados. Para bloquear até o pedido de link, desative *Allow new users to sign up* em **Authentication → Sign In / Providers** e convide as pessoas em **Authentication → Users → Invite**.
 - **Tempo real**: quando alguém salva, a tela das outras pessoas logadas se atualiza sozinha.
 - **Excluir uma pessoa** remove as conexões dela, e a equipe que respondia a ela passa a responder ao superior dela.
+- **Bolsas digitadas antes da senha das chefias existir** são cifradas automaticamente quando a senha é definida.
 
 ## Estrutura
 
@@ -94,6 +110,8 @@ data/seed.js          dados iniciais (modo demonstração)
 assets/logo-picaps.png
 supabase/schema.sql   tabelas e regras de acesso
 supabase/seed.sql     dados iniciais para o banco
+supabase/migracao-002-cofre.sql   cofre do campo Bolsa (instalações existentes)
+js/cofre.js           criptografia do campo Bolsa
 ```
 
 Não há etapa de build: é HTML, CSS e JavaScript puros.

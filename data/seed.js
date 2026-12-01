@@ -87,6 +87,8 @@ export const SEED = {
     c('c-20', 'pessoa', 'p-luana', 'eixo', 'es', 'Também atua neste eixo'),
   ],
 
+  cofre: [],
+
   // Proposta inicial de fluxo metodológico (editável na aplicação).
   fluxo_etapas: [
     f('f-1', 1, 'Diagnóstico e inteligência', 'Levantar e analisar dados que orientam as ações.', ['int']),

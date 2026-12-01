@@ -1,6 +1,7 @@
 import { SEED } from '../data/seed.js';
 import { criarStore } from './store.js';
 import { icone, ICONES } from './icones.js';
+import { derivarChave, cifrar, decifrar, novoSalt, criarVerificador, senhaConfere, estaCifrado, ITERACOES } from './cofre.js';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -187,6 +188,11 @@ async function recarregar() {
   d.fluxo_etapas = (d.fluxo_etapas || []).map((f) => ({ ...f, eixo_ids: Array.isArray(f.eixo_ids) ? f.eixo_ids : [] }))
     .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
   dados = d;
+  dados.cofre = d.cofre || [];
+  if (cofreVerif) {
+    const c = cofreAtual();
+    if (!c || c.verificador !== cofreVerif) { bloquearChefias(false); aviso('A senha das chefias foi alterada. Desbloqueie de novo.', 'erro'); }
+  }
 }
 
 async function salvarEAtualizar(fn, msg = 'Salvo') {
@@ -230,6 +236,7 @@ function montarEstrutura() {
     botaoIcone('mais', 'Pessoa', () => abrirPessoa(null)),
     botaoIcone('link', 'Conexões', abrirConexoes),
     botaoIcone('fluxo', 'Fluxo', abrirFluxo),
+    (refs.btnChefias = botaoIcone('cadeado', 'Chefias', abrirChefias, 'btn btn-chefias')),
     acesso.admin && !store.demo ? botaoIcone('usuarios', 'Usuários', abrirUsuarios) : null,
     !store.demo ? h('div', { class: 'usuario' },
       h('span', { class: 'email', title: usuario.email, text: usuario.email }),
@@ -271,6 +278,7 @@ function montarEstrutura() {
       refs.legenda),
     refs.mapa, zoom, refs.ficha, refs.fluxoMini);
   $app.replaceChildren(topo, banner || '', refs.fluxo, refs.area);
+  atualizarBotaoChefias();
 
   if (!ui.ouvintesGlobais) {
     ui.ouvintesGlobais = true;
@@ -668,7 +676,6 @@ function mostrarFicha(k, g) {
         h('span', { class: 'fr-av', style: `background:${tint(cor, 0.18)};color:${cor}`, text: iniciais(item.nome) }),
         h('div', {}, h('strong', { text: item.nome }), h('small', { text: `${item.papel === 'referencia' ? 'Referência' : 'Equipe'}${e ? ' · ' + e.nome : ''}` }))),
       linha('Formação', resumir(item.formacao, 110)),
-      linha('Bolsa', resumir(item.bolsa, 80)),
       outros.length ? h('div', { class: 'fr-ponte', text: `Também em: ${outros.join(', ')}` }) : null,
     ];
   }
@@ -999,6 +1006,211 @@ function secaoConexoes(tipo, id) {
   return caixa;
 }
 
+/* ---------- área das chefias: campo Bolsa cifrado ---------- */
+
+let cofreChave = null; // chave na memória deste navegador enquanto desbloqueado
+let cofreVerif = null;
+
+const cofreAtual = () => (dados.cofre || []).find((c) => c.id === 'chefias') || null;
+
+function atualizarBotaoChefias() {
+  const b = refs.btnChefias;
+  if (!b) return;
+  const aberto = !!cofreChave;
+  b.classList.toggle('aberto', aberto);
+  b.querySelector('.ico').innerHTML = icone(aberto ? 'cadeadoAberto' : 'cadeado', 16);
+  const texto = aberto ? 'Chefias (aberto)' : 'Chefias';
+  b.querySelector('.txt').textContent = texto;
+  b.setAttribute('aria-label', aberto ? 'Área das chefias, desbloqueada' : 'Área das chefias');
+  b.setAttribute('title', aberto ? 'Campo Bolsa desbloqueado neste navegador' : 'Área das chefias');
+}
+
+function bloquearChefias(avisar = true) {
+  cofreChave = null;
+  cofreVerif = null;
+  atualizarBotaoChefias();
+  if (avisar) aviso('Campo Bolsa bloqueado');
+}
+
+async function desbloquearChefias(senha) {
+  const c = cofreAtual();
+  if (!c) throw new Error('A senha das chefias ainda não foi definida.');
+  const k = await derivarChave(senha, c.salt, c.iteracoes || ITERACOES);
+  if (!(await senhaConfere(k, c.verificador))) throw new Error('Senha incorreta.');
+  cofreChave = k;
+  cofreVerif = c.verificador;
+  atualizarBotaoChefias();
+}
+
+function validarNovaSenha(s1, s2) {
+  if ((s1 || '').length < 10) throw new Error('Use pelo menos 10 caracteres.');
+  if (s1 !== s2) throw new Error('As duas senhas não são iguais.');
+}
+
+async function definirSenhaChefias(senha) {
+  await recarregar();
+  if (cofreAtual()) throw new Error('Outra pessoa acabou de definir a senha. Use a senha das chefias para desbloquear.');
+  const salt = novoSalt();
+  const k = await derivarChave(senha, salt, ITERACOES);
+  const verificador = await criarVerificador(k);
+  await store.criar('cofre', { id: 'chefias', salt, iteracoes: ITERACOES, verificador });
+  // protege valores que tenham sido salvos antes da senha existir
+  for (const p of dados.pessoas) {
+    if (p.bolsa && !estaCifrado(p.bolsa)) await store.salvar('pessoas', { ...p, bolsa: await cifrar(k, p.bolsa, p.id) });
+  }
+  cofreChave = k;
+  cofreVerif = verificador;
+  await recarregar();
+  renderTudo();
+  atualizarBotaoChefias();
+}
+
+async function trocarSenhaChefias(nova) {
+  if (!cofreChave) throw new Error('Desbloqueie antes de trocar a senha.');
+  await recarregar();
+  const c = cofreAtual();
+  if (!c || c.verificador !== cofreVerif) { bloquearChefias(false); throw new Error('A senha foi alterada em outro lugar. Desbloqueie de novo.'); }
+  const salt = novoSalt();
+  const k = await derivarChave(nova, salt, ITERACOES);
+  const novas = [];
+  for (const p of dados.pessoas) {
+    if (!p.bolsa) continue;
+    let texto;
+    try { texto = estaCifrado(p.bolsa) ? await decifrar(cofreChave, p.bolsa, p.id) : p.bolsa; } catch (e) {
+      throw new Error(`Não foi possível ler a bolsa de ${p.nome}. Nada foi alterado.`);
+    }
+    novas.push({ ...p, bolsa: await cifrar(k, texto, p.id) });
+  }
+  for (const p of novas) await store.salvar('pessoas', p);
+  const verificador = await criarVerificador(k);
+  await store.salvar('cofre', { ...c, salt, iteracoes: ITERACOES, verificador });
+  cofreChave = k;
+  cofreVerif = verificador;
+  await recarregar();
+  renderTudo();
+}
+
+function campoSenha(rot, autocomplete) {
+  return campo(rot, h('input', { type: 'password', autocomplete, spellcheck: 'false' }));
+}
+
+function abrirChefias() {
+  const corpo = h('div', { class: 'ficha' });
+  const desenhar = () => {
+    const c = cofreAtual();
+    const msg = h('p', { class: 'msg-erro', role: 'alert' });
+    const acao = (rotuloBotao, fn, primario = true) => {
+      const b = h('button', { type: 'button', class: `btn${primario ? ' btn-primario' : ''}` }, rotuloBotao);
+      b.addEventListener('click', async () => {
+        msg.textContent = '';
+        b.disabled = true;
+        const antes = b.textContent;
+        b.textContent = 'Aguarde…';
+        try { await fn(); desenhar(); } catch (e) { msg.textContent = e.message || 'Não foi possível concluir.'; } finally { b.disabled = false; b.textContent = antes; }
+      });
+      return b;
+    };
+    const valor = (el) => el.querySelector('input').value;
+    if (!c) {
+      const s1 = campoSenha('Senha das chefias (mínimo 10 caracteres)', 'new-password');
+      const s2 = campoSenha('Repita a senha', 'new-password');
+      corpo.replaceChildren(h('div', { class: 'secao destaque' },
+        h('h3', { text: 'Definir a senha das chefias' }),
+        h('p', { class: 'sutil', text: 'Esta senha protege o campo Bolsa de todas as pessoas. Só quem souber a senha vê e edita esse campo; quem desenvolve ou administra o sistema vê apenas um texto cifrado.' }),
+        h('p', { class: 'alerta-forte', text: 'Guarde a senha em lugar seguro e com mais de uma chefia. Se ela for perdida, as informações de bolsa não podem ser recuperadas por ninguém.' }),
+        s1, s2, msg,
+        acao('Definir senha das chefias', async () => {
+          validarNovaSenha(valor(s1), valor(s2));
+          await definirSenhaChefias(valor(s1));
+          aviso('Senha das chefias definida');
+        })));
+    } else if (!cofreChave) {
+      const s = campoSenha('Senha das chefias', 'current-password');
+      corpo.replaceChildren(h('div', { class: 'secao destaque' },
+        h('h3', { text: 'Desbloquear o campo Bolsa' }),
+        h('p', { class: 'sutil', text: 'Depois de desbloquear, o campo Bolsa fica visível e editável neste navegador até você bloquear ou fechar a página.' }),
+        s, msg,
+        acao('Desbloquear', async () => { await desbloquearChefias(valor(s)); aviso('Campo Bolsa desbloqueado'); })));
+      const input = s.querySelector('input');
+      input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') corpo.querySelector('.btn-primario').click(); });
+    } else {
+      const n1 = campoSenha('Nova senha (mínimo 10 caracteres)', 'new-password');
+      const n2 = campoSenha('Repita a nova senha', 'new-password');
+      corpo.replaceChildren(
+        h('div', { class: 'secao destaque' },
+          h('h3', { text: 'Campo Bolsa desbloqueado' }),
+          h('p', { class: 'sutil', text: 'Você está vendo e editando o campo Bolsa neste navegador. Bloqueie ao terminar, principalmente em computador compartilhado.' }),
+          acao('Bloquear agora', async () => { bloquearChefias(); }, false)),
+        h('div', { class: 'secao' },
+          h('h3', { text: 'Trocar a senha das chefias' }),
+          h('p', { class: 'sutil', text: 'Todas as bolsas são cifradas de novo com a nova senha. A senha antiga deixa de funcionar.' }),
+          n1, n2, msg,
+          acao('Trocar senha', async () => {
+            validarNovaSenha(valor(n1), valor(n2));
+            if (!confirm('Trocar a senha das chefias? Avise as outras chefias da nova senha.')) return;
+            await trocarSenhaChefias(valor(n1));
+            aviso('Senha das chefias trocada');
+          })));
+    }
+  };
+  desenhar();
+  modal({ titulo: 'Área das chefias', subtitulo: 'Campo Bolsa protegido por senha própria', nomeIcone: 'cadeado', corpo });
+}
+
+// Campo Bolsa dentro da ficha da pessoa
+function controleBolsa(p) {
+  const caixa = h('div', { class: 'campo campo-restrito' });
+  let input = null;
+  let original = '';
+  const cab = () => h('div', { class: 'restrito-cab' },
+    h('span', { class: 'ico', html: icone(cofreChave ? 'cadeadoAberto' : 'cadeado', 15) }),
+    h('label', { text: 'Bolsa', for: input ? input.id : null }),
+    h('span', { class: 'selo-restrito', text: 'restrito às chefias' }));
+  const desenhar = async () => {
+    input = null;
+    const c = cofreAtual();
+    if (!c) {
+      caixa.replaceChildren(cab(), h('p', { class: 'restrito-msg', text: 'Uma chefia precisa definir a senha das chefias (botão "Chefias", no topo) antes de este campo ser usado.' }));
+      return;
+    }
+    if (!cofreChave) {
+      const senha = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Senha das chefias', 'aria-label': 'Senha das chefias' });
+      const msg = h('small', { class: 'msg-erro', role: 'alert' });
+      const botao = h('button', { type: 'button', class: 'btn btn-peq' }, 'Desbloquear');
+      const tentar = async () => {
+        msg.textContent = '';
+        botao.disabled = true;
+        try { await desbloquearChefias(senha.value); await desenhar(); } catch (e) { msg.textContent = e.message; } finally { botao.disabled = false; }
+      };
+      botao.addEventListener('click', tentar);
+      senha.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); tentar(); } });
+      caixa.replaceChildren(cab(),
+        h('p', { class: 'restrito-msg', text: p.bolsa ? 'Há informação de bolsa salva, visível só com a senha das chefias.' : 'Visível e editável só com a senha das chefias.' }),
+        h('div', { class: 'restrito-desbloqueio' }, senha, botao), msg);
+      return;
+    }
+    let lido = '';
+    try { lido = await decifrar(cofreChave, p.bolsa, p.id); } catch (e) {
+      caixa.replaceChildren(cab(), h('p', { class: 'msg-erro', text: 'Não foi possível ler este valor com a senha atual. Ele pode ter sido alterado fora da aplicação.' }));
+      return;
+    }
+    original = lido;
+    input = h('textarea', { rows: 2, id: uid('bolsa'), placeholder: 'Modalidade, agência, valor e vigência' });
+    input.value = lido;
+    caixa.replaceChildren(cab(), input, h('small', { class: 'ajuda', text: 'Salvo cifrado. Só quem tem a senha das chefias consegue ler.' }));
+  };
+  desenhar();
+  return {
+    el: caixa,
+    async valorParaSalvar() {
+      if (!cofreChave || !input) return p.bolsa || '';
+      const v = input.value.trim();
+      if (v === original.trim()) return p.bolsa || '';
+      return v ? cifrar(cofreChave, v, p.id) : '';
+    },
+  };
+}
+
 /* ---------- ficha da pessoa ---------- */
 
 function abrirPessoa(id, preset = {}) {
@@ -1017,7 +1229,7 @@ function abrirPessoa(id, preset = {}) {
   formacao.value = p.formacao || '';
   const experiencia = h('textarea', { rows: 4, placeholder: 'Atuação, projetos e áreas de experiência' });
   experiencia.value = p.experiencia || '';
-  const bolsa = h('input', { type: 'text', value: p.bolsa || '', placeholder: 'Modalidade, agência e vigência' });
+  const bolsa = controleBolsa(p);
   const nome = h('input', { type: 'text', value: p.nome || '', required: true, placeholder: 'Nome' });
   const selEixo = seletorEixo(p.eixo_id);
   const selPapel = h('select', {},
@@ -1040,7 +1252,7 @@ function abrirPessoa(id, preset = {}) {
       h('h3', { text: 'Ficha' }),
       campo('Formação', formacao),
       campo('Experiência', experiencia),
-      campo('Bolsa', bolsa)),
+      bolsa.el),
     h('div', { class: 'secao' },
       h('h3', { text: 'Posição no organograma' }),
       h('div', { class: 'grade-2' },
@@ -1055,7 +1267,7 @@ function abrirPessoa(id, preset = {}) {
     const linha = {
       id: p.id, nome: nome.value.trim(), eixo_id: selEixo.value || null,
       superior_id: selSuperior.value || null, papel: selPapel.value,
-      formacao: formacao.value, experiencia: experiencia.value, bolsa: bolsa.value,
+      formacao: formacao.value, experiencia: experiencia.value, bolsa: await bolsa.valorParaSalvar(),
     };
     if (await salvarEAtualizar(() => store.salvar('pessoas', linha), existente ? 'Ficha salva' : 'Pessoa adicionada')) {
       if (existente) m.fechar(); else abrirPessoa(linha.id);
