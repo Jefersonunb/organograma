@@ -28,7 +28,7 @@ A chave `anon` do arquivo `config.js` é pública por natureza; o que protege os
 
 1. Crie uma conta e um projeto em <https://supabase.com> (o plano gratuito basta).
 2. No projeto, abra **SQL Editor → New query**.
-3. Abra `supabase/schema.sql` e **troque `seu.email@exemplo.org` pelo e-mail de quem vai administrar**. Cole o arquivo no editor e clique em **Run**.
+3. Abra `supabase/schema.sql` e **confira o e-mail de quem vai administrar (hoje: jefersonunb@gmail.com)**. Cole o arquivo no editor e clique em **Run**.
 4. Numa nova query, cole `supabase/seed.sql` e clique em **Run**. Isso carrega eixos, pessoas, conexões e fluxo.
 5. Em **Project Settings → API**, copie a **Project URL** e a chave **anon public**.
 

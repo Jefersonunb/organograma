@@ -11,9 +11,9 @@ create table if not exists public.autorizados (
   criado_em timestamptz not null default now()
 );
 
--- >>> TROQUE pelo e-mail de quem vai administrar e rode de novo se precisar <<<
+-- E-mail de quem administra (troque se precisar e rode de novo)
 insert into public.autorizados (email, admin)
-values ('seu.email@exemplo.org', true)
+values ('jefersonunb@gmail.com', true)
 on conflict (email) do update set admin = excluded.admin;
 
 -- 2) Dados da aplicação -----------------------------------------------
