@@ -293,7 +293,13 @@ function montarEstrutura() {
     document.addEventListener('webkitfullscreenchange', sincronizarTelaCheia);
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape' && emTelaCheia() && !$modais.childElementCount) definirTelaCheia(false);
+      const digitando = /^(INPUT|TEXTAREA|SELECT)$/.test((ev.target && ev.target.tagName) || '') || (ev.target && ev.target.isContentEditable);
+      if ((ev.key === 'f' || ev.key === 'F') && !ev.ctrlKey && !ev.metaKey && !ev.altKey && !digitando && !$modais.childElementCount && refs.area) {
+        ev.preventDefault();
+        alternarTelaCheia();
+      }
     });
+    document.addEventListener('fullscreenerror', () => { /* bloqueado: o modo janela inteira continua */ });
     let t;
     window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(aplicarVista, 120); });
   }
@@ -311,7 +317,7 @@ function definirTelaCheia(ligar) {
   const texto = ligar ? 'Sair da tela cheia' : 'Tela cheia';
   refs.btnTela.querySelector('.txt').textContent = texto;
   refs.btnTela.setAttribute('aria-label', texto);
-  refs.btnTela.setAttribute('title', ligar ? 'Sair da tela cheia (Esc)' : 'Tela cheia');
+  refs.btnTela.setAttribute('title', ligar ? 'Sair da tela cheia (Esc)' : 'Tela cheia (tecla F)');
   refs.btnTela.querySelector('.ico').innerHTML = icone(ligar ? 'recolher' : 'expandir', 16);
   esconderFicha();
   if (!ligar && fullscreenNativo()) {
@@ -323,12 +329,19 @@ function definirTelaCheia(ligar) {
 
 async function alternarTelaCheia() {
   if (emTelaCheia()) { definirTelaCheia(false); return; }
+  // 1) o mapa ocupa a janela inteira (funciona em qualquer navegador)
   definirTelaCheia(true);
-  // a página inteira vai para tela cheia, para que as janelas de edição continuem visíveis
+  // 2) e, quando o navegador permite, a tela inteira do monitor
   const raiz = document.documentElement;
   const pedir = raiz.requestFullscreen || raiz.webkitRequestFullscreen;
-  if (pedir) {
-    try { await pedir.call(raiz); } catch (e) { /* sem suporte (ex.: iPhone): fica no modo ampliado */ }
+  const permitido = document.fullscreenEnabled !== false || document.webkitFullscreenEnabled;
+  let ok = false;
+  if (pedir && permitido) {
+    try { await pedir.call(raiz); ok = !!fullscreenNativo(); } catch (e) { ok = false; }
+  }
+  if (!ok && !ui.avisouTelaCheia) {
+    ui.avisouTelaCheia = true;
+    aviso('O navegador não liberou a tela cheia do monitor; o mapa ocupou a janela inteira. Para tela cheia total, use F11 (no Mac, Ctrl+Cmd+F).');
   }
 }
 
