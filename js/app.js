@@ -120,6 +120,13 @@ async function iniciar() {
     console.error(e);
     return;
   }
+  if (!store.demo && (window.APP_CONFIG || {}).ACESSO_LIVRE) {
+    ui.livre = true;
+    usuario = { email: 'acesso livre' };
+    acesso = { autorizado: true, admin: false };
+    await abrirApp();
+    return;
+  }
   if (store.demo) {
     usuario = { email: 'modo demonstração' };
     acesso = { autorizado: true, admin: true };
@@ -238,8 +245,8 @@ function montarEstrutura() {
     botaoIcone('link', 'Conexões', abrirConexoes),
     botaoIcone('fluxo', 'Fluxo', abrirFluxo),
     (refs.btnChefias = botaoIcone('cadeado', 'Chefias', abrirChefias, 'btn btn-chefias')),
-    acesso.admin && !store.demo ? botaoIcone('usuarios', 'Usuários', abrirUsuarios) : null,
-    !store.demo ? h('div', { class: 'usuario' },
+    acesso.admin && !store.demo && !ui.livre ? botaoIcone('usuarios', 'Usuários', abrirUsuarios) : null,
+    !store.demo && !ui.livre ? h('div', { class: 'usuario' },
       h('span', { class: 'email', title: usuario.email, text: usuario.email }),
       botaoIcone('sair', 'Sair', async () => { await store.sair(); usuario = null; telaLogin(); }, 'btn btn-fantasma')) : null);
 
