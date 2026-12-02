@@ -5,7 +5,7 @@ Aplicação web que mostra os **eixos** da equipe e suas **conexões**, com as p
 - **Clique num nome** para abrir a ficha da pessoa. Formação e experiência são editáveis, assim como a posição dela no organograma e as conexões. O campo **Bolsa** é restrito às chefias (veja abaixo).
 - **Clique num eixo** para abrir o descritivo e os projetos (editáveis), a equipe, as etapas do fluxo em que o eixo atua e as conexões dele.
 - **Conexões**: podem ligar dois eixos, duas pessoas, ou uma pessoa a um eixo. Para criar ou apagar, use o botão *Conexões* ou a seção de conexões de cada popup.
-- **Fluxo metodológico**: fica numa faixa própria acima do mapa, separada das conexões. Clicar numa etapa destaca os eixos dela no mapa, e o botão *Editar fluxo* muda etapas, ordem e eixos.
+- **Fluxo metodológico**: aparece como um anel azul numerado em volta da mandala, separado das conexões, e os eixos ficam dispostos na ordem das etapas. Clicar numa etapa do anel destaca os eixos dela e mostra a descrição logo abaixo da mandala. O botão *Fluxo* muda etapas, ordem e eixos, e a mandala gira junto.
 - **Acesso restrito**: só os e-mails autorizados entram, com login por link enviado ao e-mail. Os dados ficam no Supabase, protegidos por regras de acesso no próprio banco.
 
 Os dados iniciais foram transcritos do quadro da equipe de 30/11/2026. Os itens marcados *(a confirmar)* vieram de uma leitura incerta do quadro. O fluxo metodológico é uma **proposta inicial** e pode ser editado.

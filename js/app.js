@@ -256,12 +256,11 @@ function montarEstrutura() {
       await store.restaurar(); await recarregar(); renderTudo(); aviso('Dados iniciais restaurados');
     } }, 'Restaurar dados iniciais')) : null;
 
-  refs.fluxo = h('section', { class: 'fluxo', 'aria-labelledby': 'titulo-fluxo' });
   refs.mapa = h('div', { class: 'mapa' });
   refs.legenda = montarLegenda();
   refs.filtros = h('div', { class: 'filtros', role: 'group', 'aria-label': 'Destacar um eixo' });
   refs.ficha = h('div', { class: 'ficha-rapida', role: 'tooltip', hidden: true });
-  refs.fluxoMini = h('nav', { class: 'fluxo-mini', 'aria-label': 'Fluxo metodológico' });
+  refs.etapaInfo = h('div', { class: 'etapa-info', role: 'status', 'aria-live': 'polite' });
   refs.btnTela = botaoIcone('expandir', 'Tela cheia', alternarTelaCheia, 'btn btn-peq btn-tela');
   const zoom = h('div', { class: 'zoom' },
     h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Aproximar', html: icone('mais', 18), onclick: () => zoomCentro(1.25) }),
@@ -272,13 +271,13 @@ function montarEstrutura() {
     h('div', { class: 'cabecalho-mapa' },
       h('div', { class: 'cab-linha' },
         h('div', { class: 'cab-textos' },
-          h('h2', { text: 'Mapa de eixos e conexões' }),
+          h('h2', { text: 'Mapa de eixos, conexões e fluxo metodológico' }),
           h('p', { class: 'sutil', text: 'Clique em um eixo ou nome para ver e editar. Arraste para mover; aproxime para ver os nomes da equipe.' })),
         refs.btnTela),
       refs.filtros,
       refs.legenda),
-    refs.mapa, zoom, refs.ficha, refs.fluxoMini);
-  $app.replaceChildren(topo, banner || '', refs.fluxo, refs.area);
+    refs.mapa, zoom, refs.ficha, refs.etapaInfo);
+  $app.replaceChildren(topo, banner || '', refs.area);
   atualizarBotaoChefias();
 
   if (!ui.ouvintesGlobais) {
@@ -352,7 +351,7 @@ function montarLegenda() {
 
 function renderFiltros() {
   if (!refs.filtros) return;
-  refs.filtros.replaceChildren(...dados.eixos.map((e) => {
+  refs.filtros.replaceChildren(...eixosNaOrdemDoFluxo().map((e) => {
     const ativo = ui.filtroEixo === e.id;
     return h('button', {
       type: 'button', class: `chip-filtro${ativo ? ' ativo' : ''}`, style: `--cor:${e.cor}`, 'aria-pressed': ativo ? 'true' : 'false',
@@ -362,64 +361,145 @@ function renderFiltros() {
   }));
 }
 
-function renderFluxoMini() {
-  if (!refs.fluxoMini) return;
-  const etapas = dados.fluxo_etapas;
-  refs.fluxoMini.replaceChildren(...etapas.map((et, i) => {
-    const ativo = ui.etapaAtiva === et.id;
-    return h('button', {
-      type: 'button', class: `mini-etapa${ativo ? ' ativa' : ''}`, 'aria-pressed': ativo ? 'true' : 'false',
-      title: et.descricao || et.titulo,
-      onclick: () => { ui.etapaAtiva = ativo ? null : et.id; renderFluxo(); aplicarBusca(); },
-    }, h('b', { text: String(i + 1) }), et.titulo || `Etapa ${i + 1}`);
-  }), etapas.length > 1 ? h('span', { class: 'mini-ciclo', html: icone('ciclo', 16), title: 'O fluxo recomeça na etapa 1' }) : '');
-}
-
 function renderTudo() {
   if (!refs.mapa) return;
-  renderFluxo();
   renderFiltros();
   renderMapa();
+  renderFluxo();
 }
 
-/* ---------- fluxo metodológico ---------- */
+/* ---------- fluxo metodológico: anel em volta da mandala ---------- */
 
-function renderFluxo() {
-  const etapas = dados.fluxo_etapas;
-  const lista = h('ol', { class: 'fluxo-lista' });
-  etapas.forEach((et, i) => {
-    const ativo = ui.etapaAtiva === et.id;
-    const chips = h('div', { class: 'fluxo-eixos' }, et.eixo_ids.map((id) => {
-      const e = eixoDe(id);
-      if (!e) return null;
-      return h('span', { class: 'chip-eixo', style: `--cor:${e.cor}` }, h('i', {}), e.sigla || e.nome);
-    }));
-    const passo = h('li', { class: 'fluxo-passo' },
-      h('button', {
-        type: 'button', class: `etapa${ativo ? ' ativa' : ''}`, 'aria-pressed': ativo ? 'true' : 'false',
-        title: 'Destacar no mapa os eixos desta etapa',
-        onclick: () => { ui.etapaAtiva = ativo ? null : et.id; renderFluxo(); aplicarBusca(); },
-      },
-      h('span', { class: 'etapa-num', text: String(i + 1) }),
-      h('span', { class: 'etapa-corpo' },
-        h('span', { class: 'etapa-titulo', text: et.titulo || 'Etapa sem título' }),
-        chips,
-        et.descricao ? h('span', { class: 'etapa-desc', text: et.descricao }) : null)));
-    lista.append(passo);
-    if (i < etapas.length - 1) lista.append(h('li', { class: 'fluxo-seta', 'aria-hidden': 'true', html: icone('seta', 22) }));
+// Eixos na ordem das etapas do fluxo; os que não estão em nenhuma etapa vêm depois.
+function eixosNaOrdemDoFluxo() {
+  const vistos = new Set();
+  const lista = [];
+  dados.fluxo_etapas.forEach((et) => et.eixo_ids.forEach((id) => {
+    const e = eixoDe(id);
+    if (e && !vistos.has(id)) { vistos.add(id); lista.push(e); }
+  }));
+  dados.eixos.forEach((e) => { if (!vistos.has(e.id)) lista.push(e); });
+  return lista;
+}
+
+// Cada eixo pertence, no anel, à primeira etapa que o cita; etapas viram arcos contínuos.
+function segmentosDoAnel() {
+  const dono = new Map();
+  dados.fluxo_etapas.forEach((et, i) => et.eixo_ids.forEach((id) => { if (!dono.has(id) && eixoDe(id)) dono.set(id, i); }));
+  const segs = [];
+  (geo.ordem || []).forEach((id, pos) => {
+    const i = dono.has(id) ? dono.get(id) : null;
+    const ult = segs[segs.length - 1];
+    if (ult && ult.etapa === i && ult.fim === pos - 1) ult.fim = pos;
+    else segs.push({ etapa: i, ini: pos, fim: pos });
   });
-  if (etapas.length > 1) {
-    lista.append(h('li', { class: 'fluxo-ciclo', 'aria-label': 'O fluxo recomeça na etapa 1' },
-      h('span', { class: 'ico', html: icone('ciclo', 20) }), h('span', { text: 'recomeça na etapa 1' })));
+  return segs.filter((sg) => sg.etapa !== null);
+}
+
+function arcoAberto(r, a0, a1, reverso) {
+  const p0 = polar(r, a0);
+  const p1 = polar(r, a1);
+  const grande = a1 - a0 > 180 ? 1 : 0;
+  const f = (v) => v.toFixed(1);
+  return reverso
+    ? `M${f(p1.x)} ${f(p1.y)}A${r} ${r} 0 ${grande} 0 ${f(p0.x)} ${f(p0.y)}`
+    : `M${f(p0.x)} ${f(p0.y)}A${r} ${r} 0 ${grande} 1 ${f(p1.x)} ${f(p1.y)}`;
+}
+
+function desenharAnel(defs) {
+  const g = s('g', { class: 'cam-anel' });
+  const etapas = dados.fluxo_etapas;
+  const segs = segmentosDoAnel();
+  if (!segs.length) return g;
+  const rIn = geo.rSetor + 14;
+  const rOut = geo.rSetor + 54;
+  const rMid = (rIn + rOut) / 2;
+  const graus = (dist) => (dist / rMid) * (180 / Math.PI);
+  const folga = 0.9;
+  segs.forEach((sg, n) => {
+    const et = etapas[sg.etapa];
+    const num = sg.etapa + 1;
+    const a0 = -90 + geo.setor * sg.ini - geo.setor / 2 + folga;
+    const a1 = -90 + geo.setor * sg.fim + geo.setor / 2 - folga;
+    const ativo = ui.etapaAtiva === et.id;
+    const grupo = s('g', {
+      class: `anel-etapa${ativo ? ' ativa' : ''}${ui.etapaAtiva && !ativo ? ' inativa' : ''}`,
+      'data-etapa': et.id, tabindex: '0', role: 'button',
+      'aria-label': `Etapa ${num}: ${et.titulo || ''}. ${et.descricao || ''}`, 'aria-pressed': ativo ? 'true' : 'false',
+    });
+    grupo.append(s('path', { d: arcoSetor(a0, a1, rIn, rOut), class: 'anel-faixa' }));
+    // número da etapa no começo do arco
+    const pb = polar(rMid, a0 + graus(24));
+    grupo.append(s('circle', { cx: pb.x.toFixed(1), cy: pb.y.toFixed(1), r: 15, class: 'anel-num' }));
+    grupo.append(s('text', { x: pb.x.toFixed(1), y: pb.y.toFixed(1), 'text-anchor': 'middle', 'dominant-baseline': 'central', class: 'txt-anel-num', text: String(num) }));
+    // título acompanhando o arco (de cabeça para cima também na metade de baixo)
+    const t0 = a0 + graus(48);
+    const t1 = a1 - graus(10);
+    if (t1 - t0 > 3) {
+      const meio = (a0 + a1) / 2;
+      const reverso = Math.sin((meio * Math.PI) / 180) > 0.05;
+      const id = `anel-txt-${n}`;
+      defs.append(s('path', { id, d: arcoAberto(rMid, t0, t1, reverso) }));
+      const caberia = Math.floor((rMid * ((t1 - t0) * Math.PI / 180)) / 9.6);
+      let titulo = et.titulo || `Etapa ${num}`;
+      if (titulo.length > caberia) titulo = caberia > 4 ? `${titulo.slice(0, caberia - 1)}…` : '';
+      const txt = s('text', { class: 'txt-anel', 'dominant-baseline': 'central' });
+      const tp = s('textPath', { href: `#${id}`, startOffset: '50%', 'text-anchor': 'middle', text: titulo });
+      tp.setAttributeNS('http://www.w3.org/1999/xlink', 'xlink:href', `#${id}`);
+      txt.append(tp);
+      grupo.append(txt);
+    }
+    grupo.append(s('title', { text: `Etapa ${num} · ${et.titulo || ''}${et.descricao ? ' — ' + et.descricao : ''}` }));
+    grupo.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); alternarEtapa(et.id); } });
+    g.append(grupo);
+    // seta no sentido do fluxo, no espaço até a próxima etapa
+    const ps = polar(rMid, a1 + folga);
+    g.append(s('path', { d: 'M-6 -8L4 0L-6 8', class: 'anel-seta', transform: `translate(${ps.x.toFixed(1)} ${ps.y.toFixed(1)}) rotate(${(a1 + folga + 90).toFixed(1)})` }));
+  });
+  return g;
+}
+
+function alternarEtapa(id) {
+  ui.etapaAtiva = ui.etapaAtiva === id ? null : id;
+  if (refs.svg) {
+    refs.svg.querySelectorAll('.anel-etapa').forEach((el) => {
+      const ativo = el.getAttribute('data-etapa') === ui.etapaAtiva;
+      el.classList.toggle('ativa', ativo);
+      el.classList.toggle('inativa', !!ui.etapaAtiva && !ativo);
+      el.setAttribute('aria-pressed', ativo ? 'true' : 'false');
+    });
   }
-  refs.fluxo.replaceChildren(
-    h('div', { class: 'fluxo-cabecalho' },
-      h('div', {},
-        h('h2', { id: 'titulo-fluxo', text: 'Fluxo metodológico' }),
-        h('p', { class: 'sutil', text: 'Ordem de trabalho entre os eixos. Clique numa etapa para destacar seus eixos no mapa.' })),
-      botaoIcone('fluxo', 'Editar fluxo', abrirFluxo, 'btn btn-peq')),
-    etapas.length ? lista : h('p', { class: 'vazio', text: 'Nenhuma etapa cadastrada. Use "Editar fluxo" para criar.' }));
-  renderFluxoMini();
+  renderFluxo();
+  aplicarBusca();
+}
+
+// Faixa de texto sob a mandala: descrição da etapa escolhida no anel
+function renderFluxo() {
+  if (!refs.etapaInfo) return;
+  const etapas = dados.fluxo_etapas;
+  const i = etapas.findIndex((et) => et.id === ui.etapaAtiva);
+  if (i < 0) {
+    refs.etapaInfo.classList.remove('ativa');
+    refs.etapaInfo.replaceChildren(
+      h('span', { class: 'ei-ico', html: icone('ciclo', 16) }),
+      h('span', { class: 'ei-texto', text: etapas.length
+        ? 'Fluxo metodológico em volta da mandala: clique numa etapa do anel para ver a descrição e destacar os eixos dela.'
+        : 'Nenhuma etapa no fluxo ainda.' }),
+      h('button', { type: 'button', class: 'ei-botao', onclick: abrirFluxo }, 'Editar fluxo'));
+    return;
+  }
+  const et = etapas[i];
+  refs.etapaInfo.classList.add('ativa');
+  refs.etapaInfo.replaceChildren(
+    h('span', { class: 'ei-num', text: String(i + 1) }),
+    h('span', { class: 'ei-texto' },
+      h('strong', { text: et.titulo || `Etapa ${i + 1}` }),
+      et.descricao ? h('span', { text: ` — ${et.descricao}` }) : null,
+      h('span', { class: 'ei-eixos' }, et.eixo_ids.map((id) => {
+        const e = eixoDe(id);
+        return e ? h('span', { class: 'chip-eixo', style: `--cor:${e.cor}` }, h('i', {}), e.sigla || e.nome) : null;
+      }))),
+    h('button', { type: 'button', class: 'ei-fechar', 'aria-label': 'Mostrar todos os eixos', html: icone('fechar', 16), onclick: () => alternarEtapa(et.id) }));
 }
 
 /* ---------- mapa ---------- */
@@ -431,7 +511,7 @@ function polar(r, graus) {
 
 function calcularLayout() {
   const pos = new Map();
-  const eixos = dados.eixos;
+  const eixos = eixosNaOrdemDoFluxo();
   const n = Math.max(eixos.length, 1);
   const setor = 360 / n;
   const R = 215;
@@ -479,7 +559,7 @@ function calcularLayout() {
     const ang = 90 + (i - (semEixo.length - 1) / 2) * 12;
     pos.set(chave('pessoa', p.id), { ...polar(130, ang), a: ang, tipo: 'pessoa', item: p, pai: null, nivel: 1, r: 12, cor: '#888' });
   });
-  geo = { setor, R, rMax, rSetor: rMax + 60 };
+  geo = { setor, R, rMax, rSetor: rMax + 60, ordem: eixos.map((e) => e.id) };
   return pos;
 }
 
@@ -529,7 +609,7 @@ function renderMapa() {
   layout = calcularLayout();
   const ponte = pessoasPonte();
   const rS = geo.rSetor;
-  const rRotulo = rS + 26;
+  const rRotulo = rS + 54 + 30;
   const lim = rRotulo + 240;
   const svg = s('svg', { viewBox: `${-lim} ${-(rRotulo + 80)} ${lim * 2} ${(rRotulo + 80) * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
   const vp = s('g', { class: 'vp' });
@@ -596,7 +676,9 @@ function renderMapa() {
   layout.forEach((v, k) => { if (v.tipo === 'eixo') gNos.append(noEixo(v, k)); });
   layout.forEach((v, k) => { if (v.tipo === 'pessoa') gNos.append(noPessoa(v, k, ponte.has(k))); });
 
-  vp.append(gSetores, gHier, gEixo, gCentro, gPes, gNos);
+  const defs = s('defs');
+  const gAnel = desenharAnel(defs);
+  vp.append(defs, gSetores, gAnel, gHier, gEixo, gCentro, gPes, gNos);
   svg.append(vp);
   refs.svg = svg;
   refs.vp = vp;
@@ -840,7 +922,8 @@ function configurarInteracao(svg) {
     pontos.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     if (pontos.size === 1) {
       const alvo = ev.target.closest ? ev.target.closest('.no') : null;
-      inicio = { x: ev.clientX, y: ev.clientY, vx: ui.vista.x, vy: ui.vista.y, alvo };
+      const anel = ev.target.closest ? ev.target.closest('.anel-etapa') : null;
+      inicio = { x: ev.clientX, y: ev.clientY, vx: ui.vista.x, vy: ui.vista.y, alvo, anel };
       moveu = false;
     } else if (pontos.size === 2) {
       const [a, b] = [...pontos.values()];
@@ -881,6 +964,7 @@ function configurarInteracao(svg) {
     if (pontos.size < 2) pinca = null;
     if (pontos.size === 0) {
       if (!moveu && inicio && inicio.alvo && ev.type === 'pointerup') abrirChave(inicio.alvo.getAttribute('data-k'));
+      else if (!moveu && inicio && inicio.anel && ev.type === 'pointerup') alternarEtapa(inicio.anel.getAttribute('data-etapa'));
       inicio = null;
       ui.arrastando = false;
       svg.classList.remove('arrastando');
