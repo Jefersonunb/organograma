@@ -284,7 +284,9 @@ function montarEstrutura() {
       refs.filtros,
       refs.legenda),
     refs.mapa, zoom, refs.ficha, refs.etapaInfo);
-  $app.replaceChildren(topo, banner || '', refs.area);
+  const rodape = h('footer', { class: 'rodape' },
+    h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }));
+  $app.replaceChildren(topo, banner || '', refs.area, rodape);
   atualizarBotaoChefias();
 
   if (!ui.ouvintesGlobais) {

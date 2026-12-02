@@ -387,3 +387,7 @@ label.leg-item { cursor: pointer; }
 .area-mapa.tela-cheia .btn-tela:hover, .area-mapa.tela-cheia .btn-tela:focus-visible { opacity: 1; }
 .area-mapa.tela-cheia .btn-tela .txt { display: none; }
 .area-mapa.tela-cheia .mapa { padding: 8px; height: 100%; }
+
+/* rodapé */
+.rodape { margin: 0 24px 24px; padding: 14px 4px 0; border-top: 1px solid var(--linha); color: var(--sutil); font-size: 13px; text-align: center; }
+@media (max-width: 860px) { .rodape { margin: 0 12px 16px; font-size: 12px; } }
