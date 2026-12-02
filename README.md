@@ -19,6 +19,7 @@ O campo **Bolsa** de todas as pessoas é protegido por uma **senha das chefias**
 - **Definir a senha:** uma chefia, na primeira vez, clica em **Chefias** no topo e define a senha. Quem desenvolve ou administra o sistema não participa e não conhece essa senha.
 - **Cifrado no navegador:** o valor é cifrado com AES-256-GCM, com chave derivada da senha (PBKDF2-SHA256, 600 mil iterações), antes de sair do computador. O banco guarda só o texto cifrado, então nem o desenvolvedor nem quem administra o Supabase consegue ler as bolsas.
 - **Desbloquear:** na ficha da pessoa, ou em **Chefias**, a chefia digita a senha e vê e edita o campo até bloquear ou fechar a página.
+- **Valor mensal e custo por eixo:** o campo Bolsa tem uma descrição e um **valor mensal (R$)**. Na mandala, abaixo do nome de cada eixo, aparecem o número de membros e o custo mensal do eixo (soma dos valores mensais das bolsas). O custo só aparece com o campo Bolsa desbloqueado; bloqueado, aparece "custo restrito às chefias".
 - **Trocar a senha:** fica em **Chefias**, já desbloqueado. Todas as bolsas são cifradas de novo.
 - **Senha perdida:** as bolsas não podem ser recuperadas por ninguém. Guarde a senha num cofre de senhas e com mais de uma chefia.
 - **Limites:**

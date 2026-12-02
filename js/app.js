@@ -193,6 +193,7 @@ async function recarregar() {
     const c = cofreAtual();
     if (!c || c.verificador !== cofreVerif) { bloquearChefias(false); aviso('A senha das chefias foi alterada. Desbloqueie de novo.', 'erro'); }
   }
+  await atualizarBolsasAbertas();
 }
 
 async function salvarEAtualizar(fn, msg = 'Salvo') {
@@ -529,8 +530,8 @@ function renderMapa() {
   const ponte = pessoasPonte();
   const rS = geo.rSetor;
   const rRotulo = rS + 26;
-  const lim = rRotulo + 200;
-  const svg = s('svg', { viewBox: `${-lim} ${-(rRotulo + 50)} ${lim * 2} ${(rRotulo + 50) * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
+  const lim = rRotulo + 240;
+  const svg = s('svg', { viewBox: `${-lim} ${-(rRotulo + 80)} ${lim * 2} ${(rRotulo + 80) * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
   const vp = s('g', { class: 'vp' });
   const gSetores = s('g', { class: 'cam-setores' });
   const gHier = s('g', { class: 'cam-hier' });
@@ -548,8 +549,17 @@ function renderMapa() {
     const sen = Math.sin((v.a * Math.PI) / 180);
     const p = polar(rRotulo, v.a);
     const ancora = cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle';
-    const t = s('text', { class: 'txt-setor', x: p.x.toFixed(1), y: (p.y + (sen > 0.3 ? 18 : sen < -0.3 ? 0 : 8)).toFixed(1), 'text-anchor': ancora, fill: v.item.cor, 'data-k': k, text: v.item.sigla || v.item.nome });
-    gSetores.append(t);
+    // nome do eixo, e logo abaixo: membros e custo mensal
+    const yNome = p.y + (sen > 0.3 ? 20 : sen < -0.3 ? -40 : -14);
+    const x = p.x.toFixed(1);
+    const membros = dados.pessoas.filter((pp) => pp.eixo_id === v.item.id).length;
+    const custo = custoDoEixo(v.item.id);
+    gSetores.append(s('text', { class: 'txt-setor', x, y: yNome.toFixed(1), 'text-anchor': ancora, fill: v.item.cor, 'data-k': k, text: v.item.sigla || v.item.nome }));
+    gSetores.append(s('text', { class: 'txt-setor-info', x, y: (yNome + 23).toFixed(1), 'text-anchor': ancora, 'data-k': k, text: `${membros} ${membros === 1 ? 'membro' : 'membros'}` }));
+    gSetores.append(s('text', {
+      class: `txt-setor-info custo${custo === null ? ' restrito' : ''}`, x, y: (yNome + 43).toFixed(1), 'text-anchor': ancora, 'data-k': k,
+      text: custo === null ? 'custo restrito às chefias' : `${fmtReais.format(custo)}/mês`,
+    }));
   });
 
   // subníveis (hierarquia)
@@ -1028,7 +1038,9 @@ function atualizarBotaoChefias() {
 function bloquearChefias(avisar = true) {
   cofreChave = null;
   cofreVerif = null;
+  bolsasAbertas = null;
   atualizarBotaoChefias();
+  if (refs.svg && refs.mapa) renderMapa();
   if (avisar) aviso('Campo Bolsa bloqueado');
 }
 
@@ -1040,6 +1052,8 @@ async function desbloquearChefias(senha) {
   cofreChave = k;
   cofreVerif = c.verificador;
   atualizarBotaoChefias();
+  await atualizarBolsasAbertas();
+  if (refs.mapa) renderMapa();
 }
 
 function validarNovaSenha(s1, s2) {
@@ -1194,21 +1208,82 @@ function controleBolsa(p) {
       caixa.replaceChildren(cab(), h('p', { class: 'msg-erro', text: 'Não foi possível ler este valor com a senha atual. Ele pode ter sido alterado fora da aplicação.' }));
       return;
     }
-    original = lido;
-    input = h('textarea', { rows: 2, id: uid('bolsa'), placeholder: 'Modalidade, agência, valor e vigência' });
-    input.value = lido;
-    caixa.replaceChildren(cab(), input, h('small', { class: 'ajuda', text: 'Salvo cifrado. Só quem tem a senha das chefias consegue ler.' }));
+    const b = lerBolsa(lido);
+    original = serializarBolsa(b.descricao, b.valor);
+    input = h('textarea', { rows: 2, id: uid('bolsa'), placeholder: 'Modalidade, agência e vigência' });
+    input.value = b.descricao;
+    inputValor = h('input', { type: 'text', inputmode: 'decimal', id: uid('valor'), placeholder: '0,00', value: b.valor ? formatarNumero(b.valor) : '' });
+    erroValor = h('small', { class: 'msg-erro', role: 'alert' });
+    inputValor.addEventListener('input', () => { erroValor.textContent = ''; });
+    caixa.replaceChildren(cab(), input,
+      h('div', { class: 'restrito-valor' },
+        h('label', { for: inputValor.id, text: 'Valor mensal (R$)' }), inputValor),
+      erroValor,
+      h('small', { class: 'ajuda', text: 'Salvo cifrado. O valor mensal entra no custo do eixo, que só aparece para quem tem a senha das chefias.' }));
   };
+  let inputValor = null;
+  let erroValor = null;
   desenhar();
   return {
     el: caixa,
     async valorParaSalvar() {
       if (!cofreChave || !input) return p.bolsa || '';
-      const v = input.value.trim();
-      if (v === original.trim()) return p.bolsa || '';
-      return v ? cifrar(cofreChave, v, p.id) : '';
+      const texto = (inputValor.value || '').trim();
+      const valor = texto ? lerValor(texto) : 0;
+      if (texto && (valor === null || valor < 0)) {
+        erroValor.textContent = 'Digite só o valor em reais, por exemplo 4.160,00.';
+        inputValor.focus();
+        throw new Error('Valor mensal inválido');
+      }
+      const novo = serializarBolsa(input.value.trim(), valor || 0);
+      if (novo === original) return p.bolsa || '';
+      return novo ? cifrar(cofreChave, novo, p.id) : '';
     },
   };
+}
+
+// Conteúdo cifrado da bolsa: {"v":2,"descricao":"…","valor":4160}. Textos antigos viram descrição.
+function lerBolsa(texto) {
+  if (!texto) return { descricao: '', valor: 0 };
+  if (texto.startsWith('{')) {
+    try {
+      const o = JSON.parse(texto);
+      if (o && o.v === 2) return { descricao: o.descricao || '', valor: Number(o.valor) || 0 };
+    } catch (e) { /* texto comum */ }
+  }
+  const m = /R\$\s*([\d.,]+)/i.exec(texto);
+  return { descricao: texto, valor: m ? (lerValor(m[1]) || 0) : 0 };
+}
+function serializarBolsa(descricao, valor) {
+  if (!descricao && !valor) return '';
+  return JSON.stringify({ v: 2, descricao: descricao || '', valor: Math.round((valor || 0) * 100) / 100 });
+}
+function lerValor(texto) {
+  let t = String(texto).replace(/R\$/i, '').replace(/\s/g, '');
+  if (!t) return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if ((t.match(/\./g) || []).length > 1 || /\.\d{3}$/.test(t)) t = t.replace(/\./g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
+  return Number(t);
+}
+const fmtReais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+const formatarNumero = (v) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
+
+// valores decifrados ficam só na memória, enquanto o campo Bolsa estiver desbloqueado
+let bolsasAbertas = null;
+async function atualizarBolsasAbertas() {
+  if (!cofreChave) { bolsasAbertas = null; return; }
+  const mapa = new Map();
+  for (const p of dados.pessoas) {
+    if (!p.bolsa) continue;
+    try { mapa.set(p.id, lerBolsa(await decifrar(cofreChave, p.bolsa, p.id))); } catch (e) { /* ilegível: fica de fora */ }
+  }
+  bolsasAbertas = mapa;
+}
+function custoDoEixo(eixoId) {
+  if (!bolsasAbertas) return null;
+  return dados.pessoas.filter((p) => p.eixo_id === eixoId)
+    .reduce((soma, p) => soma + ((bolsasAbertas.get(p.id) || {}).valor || 0), 0);
 }
 
 /* ---------- ficha da pessoa ---------- */
@@ -1267,8 +1342,9 @@ function abrirPessoa(id, preset = {}) {
     const linha = {
       id: p.id, nome: nome.value.trim(), eixo_id: selEixo.value || null,
       superior_id: selSuperior.value || null, papel: selPapel.value,
-      formacao: formacao.value, experiencia: experiencia.value, bolsa: await bolsa.valorParaSalvar(),
+      formacao: formacao.value, experiencia: experiencia.value, bolsa: '',
     };
+    try { linha.bolsa = await bolsa.valorParaSalvar(); } catch (e) { return; }
     if (await salvarEAtualizar(() => store.salvar('pessoas', linha), existente ? 'Ficha salva' : 'Pessoa adicionada')) {
       if (existente) m.fechar(); else abrirPessoa(linha.id);
     }
