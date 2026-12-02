@@ -373,3 +373,17 @@ label.leg-item { cursor: pointer; }
   .area-mapa .zoom { flex-direction: row; bottom: 12px; right: 12px; }
   .etapa-info { margin: 0 12px 64px; }
 }
+
+/* tela cheia: só a mandala (e um botão discreto para sair) */
+.area-mapa.tela-cheia .cab-textos,
+.area-mapa.tela-cheia .filtros,
+.area-mapa.tela-cheia .legenda,
+.area-mapa.tela-cheia .zoom,
+.area-mapa.tela-cheia .etapa-info { display: none !important; }
+.area-mapa.tela-cheia { background: #fff; }
+.area-mapa.tela-cheia .cabecalho-mapa { position: absolute; top: 12px; right: 12px; padding: 0; z-index: 6; }
+.area-mapa.tela-cheia .cab-linha { display: block; }
+.area-mapa.tela-cheia .btn-tela { opacity: .45; background: #fff; transition: opacity .15s; }
+.area-mapa.tela-cheia .btn-tela:hover, .area-mapa.tela-cheia .btn-tela:focus-visible { opacity: 1; }
+.area-mapa.tela-cheia .btn-tela .txt { display: none; }
+.area-mapa.tela-cheia .mapa { padding: 8px; height: 100%; }

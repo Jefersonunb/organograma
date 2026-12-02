@@ -504,8 +504,7 @@ function renderFluxo() {
       h('span', { class: 'ei-ico', html: icone('ciclo', 16) }),
       h('span', { class: 'ei-texto', text: etapas.length
         ? 'Fluxo metodológico em volta da mandala: clique numa etapa do anel para ver a descrição e destacar os eixos dela.'
-        : 'Nenhuma etapa no fluxo ainda.' }),
-      h('button', { type: 'button', class: 'ei-botao', onclick: abrirFluxo }, 'Editar fluxo'));
+        : 'Nenhuma etapa no fluxo ainda.' }));
     return;
   }
   const et = etapas[i];
