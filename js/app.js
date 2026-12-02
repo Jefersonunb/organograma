@@ -235,12 +235,23 @@ function botaoIcone(nomeIcone, texto, onclick, classe = 'btn') {
 }
 
 function montarEstrutura() {
+  refs.resultados = h('div', { class: 'resultados-busca', hidden: true, role: 'listbox', 'aria-label': 'Resultados da busca' });
   const busca = h('input', {
-    type: 'search', class: 'busca', placeholder: 'Buscar nome ou eixo', 'aria-label': 'Buscar nome ou eixo',
-    oninput: (ev) => { ui.busca = ev.target.value; aplicarBusca(); },
+    type: 'search', class: 'busca',
+    placeholder: 'Buscar nome, formação, competência…',
+    'aria-label': 'Buscar por nome, formação, experiência, eixo, descritivo ou projeto',
+    title: 'Procura em nomes, formação e experiência das pessoas e no nome, descritivo e projetos dos eixos. Várias palavras: mostra quem tem todas.',
+    oninput: (ev) => { ui.busca = ev.target.value; aplicarBusca(); renderResultados(); },
+    onfocus: () => renderResultados(),
+    onblur: () => { setTimeout(() => { if (refs.resultados) refs.resultados.hidden = true; }, 150); },
+    onkeydown: (ev) => {
+      if (ev.key === 'Escape') { ev.target.value = ''; ui.busca = ''; aplicarBusca(); renderResultados(); }
+      if (ev.key === 'ArrowDown') { const b = refs.resultados && refs.resultados.querySelector('.res-item'); if (b) { ev.preventDefault(); b.focus(); } }
+    },
   });
+  refs.busca = busca;
   const acoes = h('div', { class: 'acoes' },
-    h('div', { class: 'busca-caixa' }, h('span', { class: 'ico', html: icone('busca', 16) }), busca),
+    h('div', { class: 'busca-caixa' }, h('span', { class: 'ico', html: icone('busca', 16) }), busca, refs.resultados),
     botaoIcone('mais', 'Pessoa', () => abrirPessoa(null)),
     botaoIcone('link', 'Conexões', abrirConexoes),
     botaoIcone('fluxo', 'Fluxo', abrirFluxo),
@@ -857,6 +868,160 @@ function destacar(set) {
   });
 }
 
+/* ---------- busca em nomes, perfis e eixos ---------- */
+// O campo Bolsa nunca entra na busca (é cifrado e restrito às chefias).
+
+function termosDaBusca(texto) {
+  const ts = normalizar(texto).split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
+  const longos = ts.filter((t) => t.length >= 2);
+  return [...new Set(longos.length ? longos : ts)];
+}
+
+function camposPessoa(p) {
+  return [
+    { rot: 'Nome', txt: p.nome || '' },
+    { rot: 'Formação', txt: p.formacao || '' },
+    { rot: 'Experiência', txt: p.experiencia || '' },
+  ];
+}
+
+function camposEixo(e) {
+  return [
+    { rot: 'Nome', txt: e.sigla && normalizar(e.sigla) !== normalizar(e.nome) ? `${e.nome || ''} (${e.sigla})` : (e.nome || '') },
+    { rot: 'Descritivo', txt: e.descritivo || '' },
+    { rot: 'Projetos', txt: (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean).join(' · ') },
+  ];
+}
+
+// Toda palavra precisa aparecer em algum campo do registro. Para pessoas, o nome do
+// eixo também conta (ex.: "epidemiologia território"), desde que ao menos uma
+// palavra apareça no próprio perfil.
+function buscarTermos(texto) {
+  const termos = termosDaBusca(texto);
+  if (!termos.length) return [];
+  const res = [];
+  const avaliar = (tipo, item, campos, extra) => {
+    const norm = campos.map((c) => normalizar(c.txt));
+    const proprio = termos.filter((t) => norm.some((n) => n.includes(t)));
+    if (!proprio.length) return;
+    const extraNorm = normalizar(extra || '');
+    if (!termos.every((t) => proprio.includes(t) || extraNorm.includes(t))) return;
+    const onde = campos
+      .map((c, i) => ({ ...c, n: termos.filter((t) => norm[i].includes(t)).length }))
+      .filter((c) => c.n > 0);
+    const noNome = onde.some((c) => c.rot === 'Nome');
+    const pontos = onde.reduce((a, c) => a + c.n * (c.rot === 'Nome' ? 3 : 1), 0);
+    res.push({ k: chave(tipo, item.id), tipo, item, onde, noNome, pontos });
+  };
+  dados.eixos.forEach((e) => avaliar('eixo', e, camposEixo(e), ''));
+  dados.pessoas.forEach((p) => {
+    const e = eixoDe(p.eixo_id);
+    avaliar('pessoa', p, camposPessoa(p), e ? `${e.nome} ${e.sigla || ''}` : '');
+  });
+  res.sort((a, b) => b.pontos - a.pontos || (a.item.nome || '').localeCompare(b.item.nome || '', 'pt-BR'));
+  return res;
+}
+
+// Mapa entre o texto original e sua versão normalizada (sem acentos, minúsculas),
+// para marcar o trecho certo mesmo com acentos.
+function indiceNormalizado(txt) {
+  let norm = '';
+  const mapa = [];
+  for (let i = 0; i < txt.length; i++) {
+    const n = normalizar(txt[i]);
+    for (let j = 0; j < n.length; j++) { norm += n[j]; mapa.push(i); }
+  }
+  mapa.push(txt.length);
+  return { norm, mapa };
+}
+
+function trechoMarcado(txt, termos, largura = 110) {
+  const limpo = (txt || '').replace(/\s+/g, ' ').trim();
+  const { norm, mapa } = indiceNormalizado(limpo);
+  const faixas = [];
+  termos.forEach((t) => {
+    let i = norm.indexOf(t);
+    while (i >= 0) { faixas.push([mapa[i], mapa[i + t.length]]); i = norm.indexOf(t, i + t.length); }
+  });
+  faixas.sort((a, b) => a[0] - b[0]);
+  const juntas = [];
+  faixas.forEach((f) => {
+    const u = juntas[juntas.length - 1];
+    if (u && f[0] <= u[1]) u[1] = Math.max(u[1], f[1]); else juntas.push([...f]);
+  });
+  let ini = 0;
+  let fim = limpo.length;
+  if (limpo.length > largura) {
+    const centro = juntas.length ? juntas[0][0] : 0;
+    ini = Math.max(0, centro - Math.floor(largura / 3));
+    fim = Math.min(limpo.length, ini + largura);
+    ini = Math.max(0, fim - largura);
+  }
+  const partes = [];
+  if (ini > 0) partes.push('…');
+  let pos = ini;
+  juntas.forEach(([a, b]) => {
+    if (b <= ini || a >= fim) return;
+    a = Math.max(a, ini); b = Math.min(b, fim);
+    if (a > pos) partes.push(limpo.slice(pos, a));
+    partes.push(h('mark', { text: limpo.slice(a, b) }));
+    pos = b;
+  });
+  if (pos < fim) partes.push(limpo.slice(pos, fim));
+  if (fim < limpo.length) partes.push('…');
+  return partes;
+}
+
+function renderResultados() {
+  const caixa = refs.resultados;
+  if (!caixa) return;
+  const texto = (ui.busca || '').trim();
+  if (!texto) { caixa.hidden = true; caixa.replaceChildren(); return; }
+  const termos = termosDaBusca(texto);
+  const res = buscarTermos(texto);
+  const nP = res.filter((r) => r.tipo === 'pessoa').length;
+  const nE = res.length - nP;
+  const resumo = res.length
+    ? [nP ? `${nP} ${nP === 1 ? 'pessoa' : 'pessoas'}` : '', nE ? `${nE} ${nE === 1 ? 'eixo' : 'eixos'}` : ''].filter(Boolean).join(' · ')
+    : 'Nada encontrado';
+  const itens = res.slice(0, 40).map((r) => {
+    const e = r.tipo === 'eixo' ? r.item : eixoDe(r.item.eixo_id);
+    const cor = e ? e.cor : '#888';
+    const av = r.tipo === 'eixo'
+      ? h('span', { class: 'res-av', style: `background:${cor}`, html: icone(r.item.icone || r.item.id, 14, '#fff') })
+      : h('span', { class: 'res-av', style: `background:${tint(cor, 0.18)};color:${cor}`, text: iniciais(r.item.nome) });
+    const sub = r.tipo === 'eixo' ? 'Eixo' : (e ? e.nome : 'Sem eixo');
+    const detalhes = r.onde.filter((c) => c.rot !== 'Nome').slice(0, 2).map((c) =>
+      h('span', { class: 'res-trecho' }, h('b', { text: `${c.rot}: ` }), ...trechoMarcado(c.txt, termos)));
+    const titulo = r.noNome ? trechoMarcado(r.item.nome, termos, 80) : [r.item.nome];
+    return h('button', {
+      type: 'button', class: 'res-item', role: 'option',
+      onmousedown: (ev) => ev.preventDefault(),
+      onclick: () => { caixa.hidden = true; abrirChave(r.k); },
+      onmouseenter: () => destacar(relacionados(r.k)),
+      onmouseleave: () => aplicarBusca(),
+      onkeydown: (ev) => {
+        const lista = [...caixa.querySelectorAll('.res-item')];
+        const i = lista.indexOf(ev.currentTarget);
+        if (ev.key === 'ArrowDown' && lista[i + 1]) { ev.preventDefault(); lista[i + 1].focus(); }
+        if (ev.key === 'ArrowUp') { ev.preventDefault(); (lista[i - 1] || refs.busca).focus(); }
+        if (ev.key === 'Escape') { ev.preventDefault(); refs.busca.focus(); caixa.hidden = true; }
+      },
+      onblur: () => { setTimeout(() => { if (!caixa.contains(document.activeElement) && document.activeElement !== refs.busca) caixa.hidden = true; }, 150); },
+    },
+    av,
+    h('span', { class: 'res-corpo' },
+      h('span', { class: 'res-nome' }, h('strong', {}, ...titulo), h('small', { text: sub })),
+      ...detalhes));
+  });
+  const extra = res.length > 40 ? h('div', { class: 'res-mais', text: `+ ${res.length - 40} resultados. Refine a busca para ver menos.` }) : null;
+  caixa.replaceChildren(
+    h('div', { class: 'res-cab' }, h('strong', { text: resumo }),
+      h('small', { text: res.length ? 'Destacados no mapa · clique para abrir' : 'Busca em nomes, formação, experiência, descritivos e projetos' })),
+    ...itens, extra || '');
+  caixa.hidden = false;
+}
+
 function aplicarBusca() {
   const termo = normalizar(ui.busca.trim());
   const conjuntos = [];
@@ -878,9 +1043,7 @@ function aplicarBusca() {
     conjuntos.push(set);
   }
   if (termo) {
-    const achados = new Set();
-    dados.eixos.forEach((e) => { if (normalizar(e.nome).includes(termo) || normalizar(e.sigla).includes(termo)) achados.add(chave('eixo', e.id)); });
-    dados.pessoas.forEach((p) => { if (normalizar(p.nome).includes(termo)) achados.add(chave('pessoa', p.id)); });
+    const achados = new Set(buscarTermos(ui.busca).map((r) => r.k));
     conjuntos.push(achados);
   }
   let set = null;
