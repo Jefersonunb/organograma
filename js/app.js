@@ -548,6 +548,8 @@ function calcularLayout() {
   const setor = 360 / n;
   const R = 215;
   const RAIOS = [R, R + 120, R + 215, R + 300, R + 372, R + 432];
+  const ESPACO_MIN = 52; // distância mínima (px) entre centros de bolinhas vizinhas
+  const DIST_FILEIRA = 58; // distância entre fileiras de uma equipe grande
   let rMax = R + 215;
 
   eixos.forEach((e, k) => {
@@ -559,28 +561,94 @@ function calcularLayout() {
     const filhosDe = (id) => ordenar(membros.filter((p) => p.superior_id === id && p.id !== id));
     const raizes = ordenar(membros.filter((p) => !p.superior_id || !ids.has(p.superior_id) || p.superior_id === p.id));
     const visitados = new Set();
-    const colocar = (lista, centro, nivel, pai, lado = 0) => {
+    const util = setor * 0.86;
+    const limInf = a - util / 2;
+    const limSup = a + util / 2;
+    // Equipes grandes não cabem num arco só: em vez de apertar as bolinhas até se
+    // encostarem, o grupo é dividido em fileiras concêntricas intercaladas.
+    const colocar = (lista, centro, nivel, pai, lado = 0, raioBase = null, passoMax = null) => {
       const novos = lista.filter((p) => !visitados.has(p.id));
       if (!novos.length) return;
       const nv = Math.min(nivel, RAIOS.length - 1);
-      const passo = nivel === 1 ? 11 : 9;
-      const util = setor * 0.86;
-      const st = novos.length > 1 ? Math.min(passo, util / (novos.length - 1)) : 0;
-      const comFilhos = novos.filter((p) => filhosDe(p.id).length);
-      const semFilhos = novos.filter((p) => !filhosDe(p.id).length);
-      const arr = [...semFilhos];
-      arr.splice(Math.floor(semFilhos.length / 2), 0, ...comFilhos);
-      arr.forEach((p) => visitados.add(p.id));
-      const centroAj = centro + lado * st * (arr.length - 1) / 2;
-      arr.forEach((p, i) => {
-        const ang = centroAj + st * (i - (arr.length - 1) / 2);
-        const temFilhos = filhosDe(p.id).length > 0;
-        rMax = Math.max(rMax, RAIOS[nv]);
-        pos.set(chave('pessoa', p.id), {
-          ...polar(RAIOS[nv], ang), a: ang, tipo: 'pessoa', item: p, pai, nivel,
-          r: p.papel === 'referencia' ? 24 : temFilhos ? 17 : 12, cor: e.cor, temFilhos,
+      const rb = raioBase || RAIOS[nv];
+      const passo = passoMax || (nivel === 1 ? 11 : 9);
+      const temF = (p) => filhosDe(p.id).length > 0;
+      const comFilhos = novos.filter(temF);
+      const semFilhos = novos.filter((p) => !temF(p));
+      novos.forEach((p) => visitados.add(p.id));
+      const n = novos.length;
+      const grauMin = (r) => (ESPACO_MIN / (r * Math.PI / 180));
+      // quantas fileiras são necessárias para manter o espaço mínimo
+      let fileiras = 1;
+      while (fileiras < 4) {
+        const c = Math.ceil(n / fileiras);
+        const st = c > 1 ? Math.min(passo, util / (c - (fileiras > 1 ? 0.5 : 1))) : 0;
+        if (c <= 1 || st >= grauMin(rb)) break;
+        fileiras++;
+      }
+      // distribuição: quem tem subequipe vai para a fileira mais externa (as linhas
+      // até os filhos não cruzam as outras fileiras); o resto se divide por igual
+      const linhas = Array.from({ length: fileiras }, () => []);
+      const base = Math.floor(n / fileiras);
+      const sobra = n % fileiras;
+      const cap = linhas.map((_, j) => base + (j < sobra ? 1 : 0));
+      const ultima = fileiras - 1;
+      if (fileiras === 1) {
+        const arr = [...semFilhos];
+        arr.splice(Math.floor(semFilhos.length / 2), 0, ...comFilhos);
+        linhas[0] = arr;
+      } else {
+        const capExt = Math.max(cap[ultima], comFilhos.length);
+        const folhas = [...semFilhos];
+        const ext = folhas.splice(0, Math.max(0, capExt - comFilhos.length));
+        ext.splice(Math.floor(ext.length / 2), 0, ...comFilhos);
+        linhas[ultima] = ext;
+        for (let j = 0; j < ultima; j++) linhas[j] = folhas.splice(0, j === ultima - 1 ? folhas.length : cap[j]);
+      }
+      const maior = Math.max(...linhas.map((l) => l.length));
+      const st = maior > 1 ? Math.min(passo, util / (maior - (fileiras > 1 ? 0.5 : 1))) : 0;
+      const meia = ((maior - 1) * st + (fileiras > 1 ? st / 2 : 0)) / 2;
+      let c0 = centro + lado * st * (maior - 1) / 2;
+      if (nivel > 1) c0 = Math.min(Math.max(c0, limInf + meia), limSup - meia);
+      const proxGap = RAIOS[Math.min(nv + 1, RAIOS.length - 1)] - RAIOS[nv] || 70;
+      linhas.forEach((linha, j) => {
+        const r = rb + j * DIST_FILEIRA;
+        const desloc = fileiras > 1 ? (j % 2 ? st / 4 : -st / 4) : 0;
+        linha.forEach((p, i) => {
+          const ang = c0 + desloc + st * (i - (linha.length - 1) / 2);
+          const temFilhos = temF(p);
+          rMax = Math.max(rMax, r);
+          pos.set(chave('pessoa', p.id), {
+            ...polar(r, ang), a: ang, tipo: 'pessoa', item: p, pai, nivel,
+            r: p.papel === 'referencia' ? 24 : temFilhos ? 17 : 12, cor: e.cor, temFilhos,
+          });
         });
-        colocar(filhosDe(p.id), ang, nivel + 1, chave('pessoa', p.id), Math.sign(Math.round((ang - a) * 10)));
+      });
+      // subequipes: quando mais de uma pessoa do grupo tem equipe própria, os
+      // subgrupos dividem a mesma faixa lado a lado, na ordem dos chefes, sem se sobrepor
+      const pais = [];
+      linhas.forEach((linha, j) => linha.forEach((p) => {
+        const filhos = filhosDe(p.id).filter((f) => !visitados.has(f.id));
+        if (filhos.length) pais.push({ p, filhos, v: pos.get(chave('pessoa', p.id)), r: rb + j * DIST_FILEIRA });
+      }));
+      if (!pais.length) return;
+      const raioFilhos = Math.max(RAIOS[Math.min(nv + 1, RAIOS.length - 1)], ...pais.map((x) => x.r + proxGap));
+      if (pais.length === 1) {
+        const { p, filhos, v } = pais[0];
+        colocar(filhos, v.a, nivel + 1, chave('pessoa', p.id), Math.sign(Math.round((v.a - a) * 10)), raioFilhos);
+        return;
+      }
+      pais.sort((x, y) => x.v.a - y.v.a);
+      const vagas = pais.reduce((t, x) => t + x.filhos.length, 0) + (pais.length - 1);
+      const st2 = Math.min(9, util / Math.max(vagas - 1, 1));
+      const meia2 = (vagas - 1) * st2 / 2;
+      const media = pais.reduce((t, x) => t + x.v.a, 0) / pais.length;
+      const c2 = Math.min(Math.max(media, limInf + meia2), limSup - meia2);
+      let pos2 = c2 - meia2;
+      pais.forEach((x) => {
+        const centroGrupo = pos2 + st2 * (x.filhos.length - 1) / 2;
+        colocar(x.filhos, centroGrupo, nivel + 1, chave('pessoa', x.p.id), 0, raioFilhos, st2);
+        pos2 += st2 * (x.filhos.length + 1);
       });
     };
     colocar(raizes, a, 1, chave('eixo', e.id));
