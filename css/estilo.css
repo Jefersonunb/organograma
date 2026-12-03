@@ -204,8 +204,6 @@ body.com-tela-cheia { overflow: hidden; }
 .setor { fill-opacity: .08; stroke-opacity: .28; stroke-width: 1; transition: opacity .15s; }
 .txt-setor { font-size: 24px; font-weight: 700; letter-spacing: -.01em; pointer-events: none; }
 .txt-setor-info { font-size: 16px; font-weight: 600; fill: var(--tinta); pointer-events: none; }
-.txt-setor-info.custo { fill: #14632F; }
-.txt-setor-info.custo.restrito { fill: #8A93A5; font-weight: 500; font-style: italic; font-size: 14px; }
 .hub { fill: #fff; stroke: #D5DAE3; stroke-width: 1.5; }
 .txt-hub-num { font-size: 38px; font-weight: 700; fill: var(--azul); }
 .txt-hub { font-size: 15px; font-weight: 600; fill: var(--tinta); }
@@ -338,25 +336,6 @@ label.leg-item { cursor: pointer; }
   .modal-fundo { padding: 0; place-items: end center; }
   .modal, .modal.largo { width: 100%; max-height: 92vh; border-radius: 18px 18px 0 0; }
 }
-
-/* área das chefias */
-.btn-chefias.aberto { background: #ECF7EF; border-color: #A9D9B7; color: #14632F; }
-.campo-restrito { background: #FBF7EE; border: 1px solid #EADFC2; border-radius: 12px; padding: 10px 12px; gap: 8px; }
-.restrito-cab { display: flex; align-items: center; gap: 6px; color: #7A5A12; }
-.restrito-cab label { font-weight: 600; font-size: 13px; color: var(--tinta); }
-.selo-restrito { margin-left: auto; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #7A5A12; background: #F3E6C4; padding: 2px 8px; border-radius: 999px; }
-.restrito-msg { margin: 0; font-size: 13px; color: var(--sutil); }
-.restrito-desbloqueio { display: flex; gap: 8px; }
-.restrito-desbloqueio input { flex: 1; min-height: 38px; padding: 7px 10px; border: 1px solid #C9CFDA; border-radius: 10px; background: #fff; }
-.restrito-desbloqueio input:focus { outline: 3px solid #C9D8F4; border-color: #7DA2E8; }
-.msg-erro { margin: 0; color: #B42318; font-size: 13px; min-height: 0; }
-.msg-erro:empty { display: none; }
-.alerta-forte { margin: 0; padding: 10px 12px; border-radius: 10px; background: #FEF3F2; border: 1px solid #F6CFCA; color: #8A1C12; font-size: 13px; font-weight: 600; }
-
-.restrito-valor { display: flex; align-items: center; gap: 10px; }
-.restrito-valor label { font-weight: 600; font-size: 13px; color: var(--tinta); white-space: nowrap; }
-.restrito-valor input { flex: 1; max-width: 200px; min-height: 40px; padding: 8px 10px; border: 1px solid #C9CFDA; border-radius: 10px; background: #fff; font-variant-numeric: tabular-nums; }
-.restrito-valor input:focus { outline: 3px solid #C9D8F4; border-color: #7DA2E8; }
 
 /* anel do fluxo metodológico */
 .anel-etapa { cursor: pointer; outline: none; transition: opacity .2s; }

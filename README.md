@@ -2,33 +2,19 @@
 
 Aplicação web que mostra os **eixos** da equipe e suas **conexões**, com as pessoas de cada eixo em subníveis. Tem também o **fluxo metodológico** de trabalho entre os eixos.
 
-- **Clique num nome** para abrir a ficha da pessoa. Formação e experiência são editáveis, assim como a posição dela no organograma e as conexões. O campo **Bolsa** é restrito às chefias (veja abaixo).
+- **Clique num nome** para abrir a ficha da pessoa. Formação e experiência são editáveis, assim como a posição dela no organograma e as conexões.
 - **Clique num eixo** para abrir o descritivo e os projetos (editáveis), a equipe, as etapas do fluxo em que o eixo atua e as conexões dele.
 - **Conexões**: podem ligar dois eixos, duas pessoas, ou uma pessoa a um eixo. Para criar ou apagar, use o botão *Conexões* ou a seção de conexões de cada popup.
 - **Fluxo metodológico**: aparece como um anel azul numerado em volta da mandala, separado das conexões, e os eixos ficam dispostos na ordem das etapas. Clicar numa etapa do anel destaca os eixos dela e mostra a descrição logo abaixo da mandala. O botão *Fluxo* muda etapas, ordem e eixos, e a mandala gira junto.
-- **Busca por competências:** a caixa de busca procura em nomes, formação e experiência das pessoas e no nome, descritivo e projetos dos eixos, sem diferenciar acentos nem maiúsculas. Com várias palavras (ex.: `python dados`), aparecem só os registros que têm todas; para pessoas, o nome do eixo também conta (ex.: `epidemiologia território`). Os resultados aparecem numa lista com o trecho encontrado destacado e ficam acesos no mapa. O campo Bolsa nunca entra na busca.
-- **Acesso livre (configuração atual):** qualquer pessoa com o link vê e edita, sem login. O campo **Bolsa** continua cifrado com a senha das chefias.
+- **Busca por competências:** a caixa de busca procura em nomes, formação e experiência das pessoas e no nome, descritivo e projetos dos eixos, sem diferenciar acentos nem maiúsculas. Com várias palavras (ex.: `python dados`), aparecem só os registros que têm todas; para pessoas, o nome do eixo também conta (ex.: `epidemiologia território`). Os resultados aparecem numa lista com o trecho encontrado destacado e ficam acesos no mapa.
+- **Acesso livre (configuração atual):** qualquer pessoa com o link vê e edita, sem login.
 - **Acesso restrito (opcional):** só os e-mails autorizados entram, com login por link enviado ao e-mail. Veja "Voltar a restringir o acesso", abaixo.
 
 Os dados iniciais foram transcritos do quadro da equipe de 30/11/2026. Os itens marcados *(a confirmar)* vieram de uma leitura incerta do quadro. O fluxo metodológico é uma **proposta inicial** e pode ser editado.
 
 ---
 
-## Campo Bolsa: restrito às chefias
-
-O campo **Bolsa** de todas as pessoas é protegido por uma **senha das chefias**, separada do login.
-
-- **Definir a senha:** uma chefia, na primeira vez, clica em **Chefias** no topo e define a senha. Quem desenvolve ou administra o sistema não participa e não conhece essa senha.
-- **Cifrado no navegador:** o valor é cifrado com AES-256-GCM, com chave derivada da senha (PBKDF2-SHA256, 600 mil iterações), antes de sair do computador. O banco guarda só o texto cifrado, então nem o desenvolvedor nem quem administra o Supabase consegue ler as bolsas.
-- **Desbloquear:** na ficha da pessoa, ou em **Chefias**, a chefia digita a senha e vê e edita o campo até bloquear ou fechar a página.
-- **Valor mensal e custo por eixo:** o campo Bolsa tem uma descrição e um **valor mensal (R$)**. Na mandala, abaixo do nome de cada eixo, aparecem o número de membros e o custo mensal do eixo (soma dos valores mensais das bolsas). O custo só aparece com o campo Bolsa desbloqueado; bloqueado, aparece "custo restrito às chefias".
-- **Trocar a senha:** fica em **Chefias**, já desbloqueado. Todas as bolsas são cifradas de novo.
-- **Senha perdida:** as bolsas não podem ser recuperadas por ninguém. Guarde a senha num cofre de senhas e com mais de uma chefia.
-- **Limites:**
-  - Quem tem acesso ao banco consegue *apagar* um valor cifrado, mas não lê-lo nem forjá-lo.
-  - Quem controla o código do site poderia, em tese, alterá-lo para capturar a senha. Se isso for uma preocupação, alguém de confiança das chefias deve revisar as atualizações do código.
-
-Em instalações já existentes, rode uma vez `supabase/migracao-002-cofre.sql` no SQL Editor. Instalações novas já recebem essa parte pelo `schema.sql`.
+Informações de bolsa e custo foram retiradas da aplicação (dezembro de 2026). A coluna `bolsa` e a tabela `cofre` continuam no banco, sem uso pela aplicação.
 
 ## Voltar a restringir o acesso
 
@@ -107,7 +93,6 @@ insert into public.autorizados (email, admin) values ('pessoa@exemplo.org', fals
 - **Cadastro de contas**: qualquer e-mail pode pedir o link, mas só os autorizados veem dados. Para bloquear até o pedido de link, desative *Allow new users to sign up* em **Authentication → Sign In / Providers** e convide as pessoas em **Authentication → Users → Invite**.
 - **Tempo real**: quando alguém salva, a tela das outras pessoas logadas se atualiza sozinha.
 - **Excluir uma pessoa** remove as conexões dela, e a equipe que respondia a ela passa a responder ao superior dela.
-- **Bolsas digitadas antes da senha das chefias existir** são cifradas automaticamente quando a senha é definida.
 
 ## Estrutura
 
@@ -122,9 +107,8 @@ data/seed.js          dados iniciais (modo demonstração)
 assets/logo-picaps.png
 supabase/schema.sql   tabelas e regras de acesso
 supabase/seed.sql     dados iniciais para o banco
-supabase/migracao-002-cofre.sql   cofre do campo Bolsa (instalações existentes)
+supabase/migracao-002-cofre.sql   cofre do antigo campo Bolsa (sem uso)
 supabase/migracao-003-acesso-livre.sql   libera ver e editar sem login
-js/cofre.js           criptografia do campo Bolsa
 ```
 
 Não há etapa de build: é HTML, CSS e JavaScript puros.

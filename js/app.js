@@ -1,7 +1,6 @@
 import { SEED } from '../data/seed.js';
 import { criarStore } from './store.js';
 import { icone, ICONES } from './icones.js';
-import { derivarChave, cifrar, decifrar, novoSalt, criarVerificador, senhaConfere, estaCifrado, ITERACOES } from './cofre.js';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -195,12 +194,6 @@ async function recarregar() {
   d.fluxo_etapas = (d.fluxo_etapas || []).map((f) => ({ ...f, eixo_ids: Array.isArray(f.eixo_ids) ? f.eixo_ids : [] }))
     .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
   dados = d;
-  dados.cofre = d.cofre || [];
-  if (cofreVerif) {
-    const c = cofreAtual();
-    if (!c || c.verificador !== cofreVerif) { bloquearChefias(false); aviso('A senha das chefias foi alterada. Desbloqueie de novo.', 'erro'); }
-  }
-  await atualizarBolsasAbertas();
 }
 
 async function salvarEAtualizar(fn, msg = 'Salvo') {
@@ -255,7 +248,6 @@ function montarEstrutura() {
     botaoIcone('mais', 'Pessoa', () => abrirPessoa(null)),
     botaoIcone('link', 'Conexões', abrirConexoes),
     botaoIcone('fluxo', 'Fluxo', abrirFluxo),
-    (refs.btnChefias = botaoIcone('cadeado', 'Chefias', abrirChefias, 'btn btn-chefias')),
     acesso.admin && !store.demo && !ui.livre ? botaoIcone('usuarios', 'Usuários', abrirUsuarios) : null,
     !store.demo && !ui.livre ? h('div', { class: 'usuario' },
       h('span', { class: 'email', title: usuario.email, text: usuario.email }),
@@ -298,7 +290,6 @@ function montarEstrutura() {
   const rodape = h('footer', { class: 'rodape' },
     h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }));
   $app.replaceChildren(topo, banner || '', refs.area, rodape);
-  atualizarBotaoChefias();
 
   if (!ui.ouvintesGlobais) {
     ui.ouvintesGlobais = true;
@@ -729,17 +720,12 @@ function renderMapa() {
     const sen = Math.sin((v.a * Math.PI) / 180);
     const p = polar(rRotulo, v.a);
     const ancora = cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle';
-    // nome do eixo, e logo abaixo: membros e custo mensal
-    const yNome = p.y + (sen > 0.3 ? 20 : sen < -0.3 ? -40 : -14);
+    // nome do eixo e, logo abaixo, o número de membros
+    const yNome = p.y + (sen > 0.3 ? 20 : sen < -0.3 ? -20 : -4);
     const x = p.x.toFixed(1);
     const membros = dados.pessoas.filter((pp) => pp.eixo_id === v.item.id).length;
-    const custo = custoDoEixo(v.item.id);
     gSetores.append(s('text', { class: 'txt-setor', x, y: yNome.toFixed(1), 'text-anchor': ancora, fill: v.item.cor, 'data-k': k, text: v.item.sigla || v.item.nome }));
     gSetores.append(s('text', { class: 'txt-setor-info', x, y: (yNome + 23).toFixed(1), 'text-anchor': ancora, 'data-k': k, text: `${membros} ${membros === 1 ? 'membro' : 'membros'}` }));
-    gSetores.append(s('text', {
-      class: `txt-setor-info custo${custo === null ? ' restrito' : ''}`, x, y: (yNome + 43).toFixed(1), 'text-anchor': ancora, 'data-k': k,
-      text: custo === null ? 'custo restrito às chefias' : `${fmtReais.format(custo)}/mês`,
-    }));
   });
 
   // subníveis (hierarquia)
@@ -937,7 +923,6 @@ function destacar(set) {
 }
 
 /* ---------- busca em nomes, perfis e eixos ---------- */
-// O campo Bolsa nunca entra na busca (é cifrado e restrito às chefias).
 
 function termosDaBusca(texto) {
   const ts = normalizar(texto).split(/[\s,;]+/).map((t) => t.trim()).filter(Boolean);
@@ -1352,283 +1337,13 @@ function secaoConexoes(tipo, id) {
   return caixa;
 }
 
-/* ---------- área das chefias: campo Bolsa cifrado ---------- */
-
-let cofreChave = null; // chave na memória deste navegador enquanto desbloqueado
-let cofreVerif = null;
-
-const cofreAtual = () => (dados.cofre || []).find((c) => c.id === 'chefias') || null;
-
-function atualizarBotaoChefias() {
-  const b = refs.btnChefias;
-  if (!b) return;
-  const aberto = !!cofreChave;
-  b.classList.toggle('aberto', aberto);
-  b.querySelector('.ico').innerHTML = icone(aberto ? 'cadeadoAberto' : 'cadeado', 16);
-  const texto = aberto ? 'Chefias (aberto)' : 'Chefias';
-  b.querySelector('.txt').textContent = texto;
-  b.setAttribute('aria-label', aberto ? 'Área das chefias, desbloqueada' : 'Área das chefias');
-  b.setAttribute('title', aberto ? 'Campo Bolsa desbloqueado neste navegador' : 'Área das chefias');
-}
-
-function bloquearChefias(avisar = true) {
-  cofreChave = null;
-  cofreVerif = null;
-  bolsasAbertas = null;
-  atualizarBotaoChefias();
-  if (refs.svg && refs.mapa) renderMapa();
-  if (avisar) aviso('Campo Bolsa bloqueado');
-}
-
-async function desbloquearChefias(senha) {
-  const c = cofreAtual();
-  if (!c) throw new Error('A senha das chefias ainda não foi definida.');
-  const k = await derivarChave(senha, c.salt, c.iteracoes || ITERACOES);
-  if (!(await senhaConfere(k, c.verificador))) throw new Error('Senha incorreta.');
-  cofreChave = k;
-  cofreVerif = c.verificador;
-  atualizarBotaoChefias();
-  await atualizarBolsasAbertas();
-  if (refs.mapa) renderMapa();
-}
-
-function validarNovaSenha(s1, s2) {
-  if ((s1 || '').length < 10) throw new Error('Use pelo menos 10 caracteres.');
-  if (s1 !== s2) throw new Error('As duas senhas não são iguais.');
-}
-
-async function definirSenhaChefias(senha) {
-  await recarregar();
-  if (cofreAtual()) throw new Error('Outra pessoa acabou de definir a senha. Use a senha das chefias para desbloquear.');
-  const salt = novoSalt();
-  const k = await derivarChave(senha, salt, ITERACOES);
-  const verificador = await criarVerificador(k);
-  await store.criar('cofre', { id: 'chefias', salt, iteracoes: ITERACOES, verificador });
-  // protege valores que tenham sido salvos antes da senha existir
-  for (const p of dados.pessoas) {
-    if (p.bolsa && !estaCifrado(p.bolsa)) await store.salvar('pessoas', { ...p, bolsa: await cifrar(k, p.bolsa, p.id) });
-  }
-  cofreChave = k;
-  cofreVerif = verificador;
-  await recarregar();
-  renderTudo();
-  atualizarBotaoChefias();
-}
-
-async function trocarSenhaChefias(nova) {
-  if (!cofreChave) throw new Error('Desbloqueie antes de trocar a senha.');
-  await recarregar();
-  const c = cofreAtual();
-  if (!c || c.verificador !== cofreVerif) { bloquearChefias(false); throw new Error('A senha foi alterada em outro lugar. Desbloqueie de novo.'); }
-  const salt = novoSalt();
-  const k = await derivarChave(nova, salt, ITERACOES);
-  const novas = [];
-  for (const p of dados.pessoas) {
-    if (!p.bolsa) continue;
-    let texto;
-    try { texto = estaCifrado(p.bolsa) ? await decifrar(cofreChave, p.bolsa, p.id) : p.bolsa; } catch (e) {
-      throw new Error(`Não foi possível ler a bolsa de ${p.nome}. Nada foi alterado.`);
-    }
-    novas.push({ ...p, bolsa: await cifrar(k, texto, p.id) });
-  }
-  for (const p of novas) await store.salvar('pessoas', p);
-  const verificador = await criarVerificador(k);
-  await store.salvar('cofre', { ...c, salt, iteracoes: ITERACOES, verificador });
-  cofreChave = k;
-  cofreVerif = verificador;
-  await recarregar();
-  renderTudo();
-}
-
-function campoSenha(rot, autocomplete) {
-  return campo(rot, h('input', { type: 'password', autocomplete, spellcheck: 'false' }));
-}
-
-function abrirChefias() {
-  const corpo = h('div', { class: 'ficha' });
-  const desenhar = () => {
-    const c = cofreAtual();
-    const msg = h('p', { class: 'msg-erro', role: 'alert' });
-    const acao = (rotuloBotao, fn, primario = true) => {
-      const b = h('button', { type: 'button', class: `btn${primario ? ' btn-primario' : ''}` }, rotuloBotao);
-      b.addEventListener('click', async () => {
-        msg.textContent = '';
-        b.disabled = true;
-        const antes = b.textContent;
-        b.textContent = 'Aguarde…';
-        try { await fn(); desenhar(); } catch (e) { msg.textContent = e.message || 'Não foi possível concluir.'; } finally { b.disabled = false; b.textContent = antes; }
-      });
-      return b;
-    };
-    const valor = (el) => el.querySelector('input').value;
-    if (!c) {
-      const s1 = campoSenha('Senha das chefias (mínimo 10 caracteres)', 'new-password');
-      const s2 = campoSenha('Repita a senha', 'new-password');
-      corpo.replaceChildren(h('div', { class: 'secao destaque' },
-        h('h3', { text: 'Definir a senha das chefias' }),
-        h('p', { class: 'sutil', text: 'Esta senha protege o campo Bolsa de todas as pessoas. Só quem souber a senha vê e edita esse campo; quem desenvolve ou administra o sistema vê apenas um texto cifrado.' }),
-        h('p', { class: 'alerta-forte', text: 'Guarde a senha em lugar seguro e com mais de uma chefia. Se ela for perdida, as informações de bolsa não podem ser recuperadas por ninguém.' }),
-        s1, s2, msg,
-        acao('Definir senha das chefias', async () => {
-          validarNovaSenha(valor(s1), valor(s2));
-          await definirSenhaChefias(valor(s1));
-          aviso('Senha das chefias definida');
-        })));
-    } else if (!cofreChave) {
-      const s = campoSenha('Senha das chefias', 'current-password');
-      corpo.replaceChildren(h('div', { class: 'secao destaque' },
-        h('h3', { text: 'Desbloquear o campo Bolsa' }),
-        h('p', { class: 'sutil', text: 'Depois de desbloquear, o campo Bolsa fica visível e editável neste navegador até você bloquear ou fechar a página.' }),
-        s, msg,
-        acao('Desbloquear', async () => { await desbloquearChefias(valor(s)); aviso('Campo Bolsa desbloqueado'); })));
-      const input = s.querySelector('input');
-      input.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') corpo.querySelector('.btn-primario').click(); });
-    } else {
-      const n1 = campoSenha('Nova senha (mínimo 10 caracteres)', 'new-password');
-      const n2 = campoSenha('Repita a nova senha', 'new-password');
-      corpo.replaceChildren(
-        h('div', { class: 'secao destaque' },
-          h('h3', { text: 'Campo Bolsa desbloqueado' }),
-          h('p', { class: 'sutil', text: 'Você está vendo e editando o campo Bolsa neste navegador. Bloqueie ao terminar, principalmente em computador compartilhado.' }),
-          acao('Bloquear agora', async () => { bloquearChefias(); }, false)),
-        h('div', { class: 'secao' },
-          h('h3', { text: 'Trocar a senha das chefias' }),
-          h('p', { class: 'sutil', text: 'Todas as bolsas são cifradas de novo com a nova senha. A senha antiga deixa de funcionar.' }),
-          n1, n2, msg,
-          acao('Trocar senha', async () => {
-            validarNovaSenha(valor(n1), valor(n2));
-            if (!confirm('Trocar a senha das chefias? Avise as outras chefias da nova senha.')) return;
-            await trocarSenhaChefias(valor(n1));
-            aviso('Senha das chefias trocada');
-          })));
-    }
-  };
-  desenhar();
-  modal({ titulo: 'Área das chefias', subtitulo: 'Campo Bolsa protegido por senha própria', nomeIcone: 'cadeado', corpo });
-}
-
-// Campo Bolsa dentro da ficha da pessoa
-function controleBolsa(p) {
-  const caixa = h('div', { class: 'campo campo-restrito' });
-  let input = null;
-  let original = '';
-  const cab = () => h('div', { class: 'restrito-cab' },
-    h('span', { class: 'ico', html: icone(cofreChave ? 'cadeadoAberto' : 'cadeado', 15) }),
-    h('label', { text: 'Bolsa', for: input ? input.id : null }),
-    h('span', { class: 'selo-restrito', text: 'restrito às chefias' }));
-  const desenhar = async () => {
-    input = null;
-    const c = cofreAtual();
-    if (!c) {
-      caixa.replaceChildren(cab(), h('p', { class: 'restrito-msg', text: 'Uma chefia precisa definir a senha das chefias (botão "Chefias", no topo) antes de este campo ser usado.' }));
-      return;
-    }
-    if (!cofreChave) {
-      const senha = h('input', { type: 'password', autocomplete: 'current-password', placeholder: 'Senha das chefias', 'aria-label': 'Senha das chefias' });
-      const msg = h('small', { class: 'msg-erro', role: 'alert' });
-      const botao = h('button', { type: 'button', class: 'btn btn-peq' }, 'Desbloquear');
-      const tentar = async () => {
-        msg.textContent = '';
-        botao.disabled = true;
-        try { await desbloquearChefias(senha.value); await desenhar(); } catch (e) { msg.textContent = e.message; } finally { botao.disabled = false; }
-      };
-      botao.addEventListener('click', tentar);
-      senha.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); tentar(); } });
-      caixa.replaceChildren(cab(),
-        h('p', { class: 'restrito-msg', text: p.bolsa ? 'Há informação de bolsa salva, visível só com a senha das chefias.' : 'Visível e editável só com a senha das chefias.' }),
-        h('div', { class: 'restrito-desbloqueio' }, senha, botao), msg);
-      return;
-    }
-    let lido = '';
-    try { lido = await decifrar(cofreChave, p.bolsa, p.id); } catch (e) {
-      caixa.replaceChildren(cab(), h('p', { class: 'msg-erro', text: 'Não foi possível ler este valor com a senha atual. Ele pode ter sido alterado fora da aplicação.' }));
-      return;
-    }
-    const b = lerBolsa(lido);
-    original = serializarBolsa(b.descricao, b.valor);
-    input = h('textarea', { rows: 2, id: uid('bolsa'), placeholder: 'Modalidade, agência e vigência' });
-    input.value = b.descricao;
-    inputValor = h('input', { type: 'text', inputmode: 'decimal', id: uid('valor'), placeholder: '0,00', value: b.valor ? formatarNumero(b.valor) : '' });
-    erroValor = h('small', { class: 'msg-erro', role: 'alert' });
-    inputValor.addEventListener('input', () => { erroValor.textContent = ''; });
-    caixa.replaceChildren(cab(), input,
-      h('div', { class: 'restrito-valor' },
-        h('label', { for: inputValor.id, text: 'Valor mensal (R$)' }), inputValor),
-      erroValor,
-      h('small', { class: 'ajuda', text: 'Salvo cifrado. O valor mensal entra no custo do eixo, que só aparece para quem tem a senha das chefias.' }));
-  };
-  let inputValor = null;
-  let erroValor = null;
-  desenhar();
-  return {
-    el: caixa,
-    async valorParaSalvar() {
-      if (!cofreChave || !input) return p.bolsa || '';
-      const texto = (inputValor.value || '').trim();
-      const valor = texto ? lerValor(texto) : 0;
-      if (texto && (valor === null || valor < 0)) {
-        erroValor.textContent = 'Digite só o valor em reais, por exemplo 4.160,00.';
-        inputValor.focus();
-        throw new Error('Valor mensal inválido');
-      }
-      const novo = serializarBolsa(input.value.trim(), valor || 0);
-      if (novo === original) return p.bolsa || '';
-      return novo ? cifrar(cofreChave, novo, p.id) : '';
-    },
-  };
-}
-
-// Conteúdo cifrado da bolsa: {"v":2,"descricao":"…","valor":4160}. Textos antigos viram descrição.
-function lerBolsa(texto) {
-  if (!texto) return { descricao: '', valor: 0 };
-  if (texto.startsWith('{')) {
-    try {
-      const o = JSON.parse(texto);
-      if (o && o.v === 2) return { descricao: o.descricao || '', valor: Number(o.valor) || 0 };
-    } catch (e) { /* texto comum */ }
-  }
-  const m = /R\$\s*([\d.,]+)/i.exec(texto);
-  return { descricao: texto, valor: m ? (lerValor(m[1]) || 0) : 0 };
-}
-function serializarBolsa(descricao, valor) {
-  if (!descricao && !valor) return '';
-  return JSON.stringify({ v: 2, descricao: descricao || '', valor: Math.round((valor || 0) * 100) / 100 });
-}
-function lerValor(texto) {
-  let t = String(texto).replace(/R\$/i, '').replace(/\s/g, '');
-  if (!t) return null;
-  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
-  else if ((t.match(/\./g) || []).length > 1 || /\.\d{3}$/.test(t)) t = t.replace(/\./g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(t)) return null;
-  return Number(t);
-}
-const fmtReais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-const formatarNumero = (v) => new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v);
-
-// valores decifrados ficam só na memória, enquanto o campo Bolsa estiver desbloqueado
-let bolsasAbertas = null;
-async function atualizarBolsasAbertas() {
-  if (!cofreChave) { bolsasAbertas = null; return; }
-  const mapa = new Map();
-  for (const p of dados.pessoas) {
-    if (!p.bolsa) continue;
-    try { mapa.set(p.id, lerBolsa(await decifrar(cofreChave, p.bolsa, p.id))); } catch (e) { /* ilegível: fica de fora */ }
-  }
-  bolsasAbertas = mapa;
-}
-function custoDoEixo(eixoId) {
-  if (!bolsasAbertas) return null;
-  return dados.pessoas.filter((p) => p.eixo_id === eixoId)
-    .reduce((soma, p) => soma + ((bolsasAbertas.get(p.id) || {}).valor || 0), 0);
-}
-
 /* ---------- ficha da pessoa ---------- */
 
 function abrirPessoa(id, preset = {}) {
   const existente = id ? pessoaDe(id) : null;
   const p = existente ? { ...existente } : {
     id: uid('p'), nome: '', eixo_id: preset.eixo_id || (dados.eixos[0] && dados.eixos[0].id) || null,
-    superior_id: null, papel: 'equipe', formacao: '', experiencia: '', bolsa: '',
+    superior_id: null, papel: 'equipe', formacao: '', experiencia: '',
   };
   if (!existente && preset.eixo_id) {
     const ref = dados.pessoas.find((x) => x.eixo_id === preset.eixo_id && x.papel === 'referencia');
@@ -1640,7 +1355,6 @@ function abrirPessoa(id, preset = {}) {
   formacao.value = p.formacao || '';
   const experiencia = h('textarea', { rows: 4, placeholder: 'Atuação, projetos e áreas de experiência' });
   experiencia.value = p.experiencia || '';
-  const bolsa = controleBolsa(p);
   const nome = h('input', { type: 'text', value: p.nome || '', required: true, placeholder: 'Nome' });
   const selEixo = seletorEixo(p.eixo_id);
   const selPapel = h('select', {},
@@ -1662,8 +1376,7 @@ function abrirPessoa(id, preset = {}) {
     h('div', { class: 'secao destaque' },
       h('h3', { text: 'Ficha' }),
       campo('Formação', formacao),
-      campo('Experiência', experiencia),
-      bolsa.el),
+      campo('Experiência', experiencia)),
     h('div', { class: 'secao' },
       h('h3', { text: 'Posição no organograma' }),
       h('div', { class: 'grade-2' },
@@ -1678,9 +1391,8 @@ function abrirPessoa(id, preset = {}) {
     const linha = {
       id: p.id, nome: nome.value.trim(), eixo_id: selEixo.value || null,
       superior_id: selSuperior.value || null, papel: selPapel.value,
-      formacao: formacao.value, experiencia: experiencia.value, bolsa: '',
+      formacao: formacao.value, experiencia: experiencia.value,
     };
-    try { linha.bolsa = await bolsa.valorParaSalvar(); } catch (e) { return; }
     if (await salvarEAtualizar(() => store.salvar('pessoas', linha), existente ? 'Ficha salva' : 'Pessoa adicionada')) {
       if (existente) m.fechar(); else abrirPessoa(linha.id);
     }

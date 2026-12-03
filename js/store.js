@@ -1,7 +1,7 @@
 // Camada de dados: Supabase (produção) ou navegador (modo demonstração).
 
 const DEMO_KEY = 'picaps-eixos-demo-v1';
-export const TABELAS = ['eixos', 'pessoas', 'conexoes', 'fluxo_etapas', 'cofre'];
+export const TABELAS = ['eixos', 'pessoas', 'conexoes', 'fluxo_etapas'];
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
