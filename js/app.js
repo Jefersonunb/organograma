@@ -1,6 +1,6 @@
 import { SEED } from '../data/seed.js';
 import { criarStore } from './store.js';
-import { icone, ICONES } from './icones.js';
+import { icone, ICONES } from './icones.js?v=2';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -289,7 +289,8 @@ function montarEstrutura() {
     refs.mapa, zoom, refs.ficha, refs.etapaInfo);
   const rodape = h('footer', { class: 'rodape' },
     h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }));
-  $app.replaceChildren(topo, banner || '', refs.area, rodape);
+  refs.indefinidos = h('section', { class: 'indefinidos', 'aria-label': 'Nomes com eixo indefinido', hidden: true });
+  $app.replaceChildren(topo, banner || '', refs.area, refs.indefinidos, rodape);
 
   if (!ui.ouvintesGlobais) {
     ui.ouvintesGlobais = true;
@@ -390,6 +391,26 @@ function renderTudo() {
   renderFiltros();
   renderMapa();
   renderFluxo();
+  renderIndefinidos();
+}
+
+// Lista, abaixo do mapa, das pessoas que ainda não têm eixo definido.
+function renderIndefinidos() {
+  const caixa = refs.indefinidos;
+  if (!caixa) return;
+  const lista = pessoasIndefinidas();
+  caixa.hidden = !lista.length;
+  if (!lista.length) { caixa.replaceChildren(); return; }
+  caixa.replaceChildren(
+    h('div', { class: 'ind-cab' },
+      h('h2', { text: `Nomes com eixo indefinido (${lista.length})` }),
+      h('p', { text: 'Ainda não aparecem no mapa. Clique num nome para abrir a ficha e escolher o eixo.' })),
+    h('ul', { class: 'ind-lista' }, ...lista.map((p) => {
+      const sup = pessoaDe(p.superior_id);
+      return h('li', {}, h('button', { type: 'button', class: 'ind-item', onclick: () => abrirPessoa(p.id) },
+        h('span', { class: 'ind-av', text: iniciais(p.nome) }),
+        h('span', { class: 'ind-txt' }, h('strong', { text: p.nome }), h('small', { text: sup ? `Responde a ${sup.nome}` : 'Sem superior definido' }))));
+    })));
 }
 
 /* ---------- fluxo metodológico: anel em volta da mandala ---------- */
@@ -404,6 +425,26 @@ function eixosNaOrdemDoFluxo() {
   }));
   dados.eixos.forEach((e) => { if (!vistos.has(e.id)) lista.push(e); });
   return lista;
+}
+
+// Eixos que não estão em nenhuma etapa do fluxo viram mandalas-satélite à direita.
+function eixosPrincipais() {
+  const noFluxo = new Set();
+  dados.fluxo_etapas.forEach((et) => et.eixo_ids.forEach((id) => noFluxo.add(id)));
+  const todos = eixosNaOrdemDoFluxo();
+  if (!noFluxo.size) return todos;
+  return todos.filter((e) => noFluxo.has(e.id));
+}
+
+function eixosSatelites() {
+  const principais = new Set(eixosPrincipais().map((e) => e.id));
+  return dados.eixos.filter((e) => !principais.has(e.id))
+    .sort((a, b) => (a.ordem || 0) - (b.ordem || 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+function pessoasIndefinidas() {
+  return dados.pessoas.filter((p) => !eixoDe(p.eixo_id))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
 // Cada eixo pertence, no anel, à primeira etapa que o cita; etapas viram arcos contínuos.
@@ -534,7 +575,7 @@ function polar(r, graus) {
 
 function calcularLayout() {
   const pos = new Map();
-  const eixos = eixosNaOrdemDoFluxo();
+  const eixos = eixosPrincipais();
   const n = Math.max(eixos.length, 1);
   const setor = 360 / n;
   const R = 215;
@@ -543,16 +584,16 @@ function calcularLayout() {
   const DIST_FILEIRA = 58; // distância entre fileiras de uma equipe grande
   let rMax = R + 215;
 
-  eixos.forEach((e, k) => {
-    const a = -90 + setor * k;
-    pos.set(chave('eixo', e.id), { ...polar(R, a), a, tipo: 'eixo', r: 46, item: e, num: k + 1 });
+  // Distribui as pessoas de um eixo a partir de um centro (a mandala principal ou um satélite).
+  const distribuir = (e, cfg) => {
+    const { a, util, RAIOS, destino } = cfg;
+    const pc = (r, ang) => { const q = polar(r, ang); return { x: q.x + cfg.cx, y: q.y + cfg.cy }; };
     const membros = dados.pessoas.filter((p) => p.eixo_id === e.id);
     const ids = new Set(membros.map((p) => p.id));
     const ordenar = (l) => l.sort((x, y) => (x.papel === 'referencia' ? -1 : 0) - (y.papel === 'referencia' ? -1 : 0) || x.nome.localeCompare(y.nome, 'pt-BR'));
     const filhosDe = (id) => ordenar(membros.filter((p) => p.superior_id === id && p.id !== id));
     const raizes = ordenar(membros.filter((p) => !p.superior_id || !ids.has(p.superior_id) || p.superior_id === p.id));
     const visitados = new Set();
-    const util = setor * 0.86;
     const limInf = a - util / 2;
     const limSup = a + util / 2;
     // Equipes grandes não cabem num arco só: em vez de apertar as bolinhas até se
@@ -562,7 +603,7 @@ function calcularLayout() {
       if (!novos.length) return;
       const nv = Math.min(nivel, RAIOS.length - 1);
       const rb = raioBase || RAIOS[nv];
-      const passo = passoMax || (nivel === 1 ? 11 : 9);
+      const passo = passoMax || (nivel === 1 ? cfg.passo1 : cfg.passo2);
       const temF = (p) => filhosDe(p.id).length > 0;
       const comFilhos = novos.filter(temF);
       const semFilhos = novos.filter((p) => !temF(p));
@@ -608,9 +649,9 @@ function calcularLayout() {
         linha.forEach((p, i) => {
           const ang = c0 + desloc + st * (i - (linha.length - 1) / 2);
           const temFilhos = temF(p);
-          rMax = Math.max(rMax, r);
-          pos.set(chave('pessoa', p.id), {
-            ...polar(r, ang), a: ang, tipo: 'pessoa', item: p, pai, nivel,
+          cfg.onRaio(r);
+          destino.set(chave('pessoa', p.id), {
+            ...pc(r, ang), a: ang, tipo: 'pessoa', item: p, pai, nivel,
             r: p.papel === 'referencia' ? 24 : temFilhos ? 17 : 12, cor: e.cor, temFilhos,
           });
         });
@@ -620,7 +661,7 @@ function calcularLayout() {
       const pais = [];
       linhas.forEach((linha, j) => linha.forEach((p) => {
         const filhos = filhosDe(p.id).filter((f) => !visitados.has(f.id));
-        if (filhos.length) pais.push({ p, filhos, v: pos.get(chave('pessoa', p.id)), r: rb + j * DIST_FILEIRA });
+        if (filhos.length) pais.push({ p, filhos, v: destino.get(chave('pessoa', p.id)), r: rb + j * DIST_FILEIRA });
       }));
       if (!pais.length) return;
       const raioFilhos = Math.max(RAIOS[Math.min(nv + 1, RAIOS.length - 1)], ...pais.map((x) => x.r + proxGap));
@@ -643,14 +684,37 @@ function calcularLayout() {
       });
     };
     colocar(raizes, a, 1, chave('eixo', e.id));
+  };
+
+  eixos.forEach((e, k) => {
+    const a = -90 + setor * k;
+    pos.set(chave('eixo', e.id), { ...polar(R, a), a, tipo: 'eixo', r: 46, item: e, num: k + 1 });
+    distribuir(e, { a, util: setor * 0.86, RAIOS, passo1: 11, passo2: 9, cx: 0, cy: 0, destino: pos, onRaio: (r) => { rMax = Math.max(rMax, r); } });
   });
 
-  const semEixo = dados.pessoas.filter((p) => !pos.has(chave('pessoa', p.id)));
-  semEixo.forEach((p, i) => {
-    const ang = 90 + (i - (semEixo.length - 1) / 2) * 12;
-    pos.set(chave('pessoa', p.id), { ...polar(130, ang), a: ang, tipo: 'pessoa', item: p, pai: null, nivel: 1, r: 12, cor: '#888' });
+  // mandalas-satélite: eixos fora do fluxo, à direita da principal e ligadas a ela
+  const rSetor = rMax + 60;
+  const rRotulo = rSetor + 84;
+  const sats = eixosSatelites();
+  const satelites = [];
+  const RS = [0, 100, 178, 246, 306, 360];
+  sats.forEach((e, i) => {
+    const local = new Map();
+    let ext = 120;
+    local.set(chave('eixo', e.id), { x: 0, y: 0, a: 0, tipo: 'eixo', r: 40, item: e, num: null, satelite: e.id });
+    distribuir(e, { a: 0, util: 330, RAIOS: RS, passo1: 34, passo2: 21, cx: 0, cy: 0, destino: local, onRaio: (r) => { ext = Math.max(ext, r + 60); } });
+    const angulo = sats.length === 1 ? 0 : -34 + (68 * i) / (sats.length - 1);
+    satelites.push({ e, local, ext, angulo });
   });
-  geo = { setor, R, rMax, rSetor: rMax + 60, ordem: eixos.map((e) => e.id) };
+  const extMax = Math.max(0, ...satelites.map((x) => x.ext));
+  satelites.forEach((sat) => {
+    const d = rRotulo + 190 + extMax;
+    const c = polar(d, sat.angulo);
+    sat.cx = c.x; sat.cy = c.y;
+    sat.local.forEach((v, k) => pos.set(k, { ...v, x: v.x + c.x, y: v.y + c.y, satelite: sat.e.id }));
+  });
+
+  geo = { setor, R, rMax, rSetor, ordem: eixos.map((e) => e.id), satelites: satelites.map(({ e, cx, cy, ext }) => ({ e, cx, cy, ext })) };
   return pos;
 }
 
@@ -702,7 +766,10 @@ function renderMapa() {
   const rS = geo.rSetor;
   const rRotulo = rS + 54 + 30;
   const lim = rRotulo + 240;
-  const svg = s('svg', { viewBox: `${-lim} ${-(rRotulo + 80)} ${lim * 2} ${(rRotulo + 80) * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
+  const sats = geo.satelites || [];
+  const xMax = Math.max(lim, ...sats.map((x) => x.cx + x.ext + 40));
+  const yLim = Math.max(rRotulo + 80, ...sats.map((x) => Math.abs(x.cy) + x.ext + 90));
+  const svg = s('svg', { viewBox: `${-lim} ${-yLim} ${lim + xMax} ${yLim * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
   const vp = s('g', { class: 'vp' });
   const gSetores = s('g', { class: 'cam-setores' });
   const gHier = s('g', { class: 'cam-hier' });
@@ -712,8 +779,26 @@ function renderMapa() {
   const gNos = s('g', { class: 'cam-nos' });
 
   // setores coloridos e nomes dos eixos na borda
+  // mandalas-satélite: disco, nome e ligação com o todo da mandala principal
+  sats.forEach((sat) => {
+    const k = chave('eixo', sat.e.id);
+    const ang = Math.atan2(sat.cy, sat.cx);
+    const ini = { x: Math.cos(ang) * (rS + 62), y: Math.sin(ang) * (rS + 62) };
+    const fimR = Math.hypot(sat.cx, sat.cy) - sat.ext;
+    const fim = { x: Math.cos(ang) * fimR, y: Math.sin(ang) * fimR };
+    const lig = s('path', { d: `M${ini.x.toFixed(1)} ${ini.y.toFixed(1)}L${fim.x.toFixed(1)} ${fim.y.toFixed(1)}`, class: 'l-satelite', stroke: sat.e.cor, 'data-k': k });
+    lig.append(s('title', { text: `${sat.e.nome} ligado ao conjunto dos eixos` }));
+    gSetores.append(lig);
+    gSetores.append(s('circle', { cx: ini.x.toFixed(1), cy: ini.y.toFixed(1), r: 9, class: 'pino-satelite', fill: sat.e.cor, 'data-k': k }));
+    gSetores.append(s('circle', { cx: sat.cx.toFixed(1), cy: sat.cy.toFixed(1), r: sat.ext, class: 'setor setor-satelite', fill: sat.e.cor, stroke: sat.e.cor, 'data-k': k }));
+    const membros = dados.pessoas.filter((pp) => pp.eixo_id === sat.e.id).length;
+    const yTopo = sat.cy - sat.ext - 46;
+    gSetores.append(s('text', { class: 'txt-setor', x: sat.cx.toFixed(1), y: yTopo.toFixed(1), 'text-anchor': 'middle', fill: sat.e.cor, 'data-k': k, text: sat.e.sigla || sat.e.nome }));
+    gSetores.append(s('text', { class: 'txt-setor-info', x: sat.cx.toFixed(1), y: (yTopo + 23).toFixed(1), 'text-anchor': 'middle', 'data-k': k, text: `${membros} ${membros === 1 ? 'membro' : 'membros'}` }));
+  });
+
   layout.forEach((v, k) => {
-    if (v.tipo !== 'eixo') return;
+    if (v.tipo !== 'eixo' || v.satelite) return;
     const meio = geo.setor * 0.48;
     gSetores.append(s('path', { d: arcoSetor(v.a - meio, v.a + meio, 112, rS), class: 'setor', fill: v.item.cor, stroke: v.item.cor, 'data-k': k }));
     const cos = Math.cos((v.a * Math.PI) / 180);
@@ -743,8 +828,9 @@ function renderMapa() {
     const b = layout.get(kb);
     if (!a || !b || ka === kb) return;
     const entreEixos = c.origem_tipo === 'eixo' && c.destino_tipo === 'eixo';
+    const fora = a.satelite || b.satelite;
     const path = s('path', {
-      d: curva(a, b, a.r, b.r, entreEixos ? 0 : 0.55),
+      d: curva(a, b, a.r, b.r, fora ? (a.satelite && b.satelite ? 1 : 0.85) : entreEixos ? 0 : 0.55),
       class: entreEixos ? 'l-eixo' : 'l-pes',
       stroke: entreEixos ? (a.item.cor || '#8792A6') : null,
       'data-k': `${ka} ${kb}`,
@@ -783,10 +869,10 @@ function noEixo(v, k) {
   });
   g.append(s('circle', { r: v.r + 7, class: 'halo', fill: tint(e.cor, 0.22) }));
   g.append(s('circle', { r: v.r, fill: e.cor, class: 'corpo' }));
-  const ic = s('g', { transform: 'translate(-13 -31) scale(1.08)', fill: 'none', stroke: '#fff', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
+  const ic = s('g', { transform: v.num ? 'translate(-13 -31) scale(1.08)' : 'translate(-13 -13) scale(1.08)', fill: 'none', stroke: '#fff', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   ic.innerHTML = ICONES[e.icone] || ICONES.padrao;
   g.append(ic);
-  g.append(s('text', { class: 'txt-num', 'text-anchor': 'middle', y: 22, text: String(v.num).padStart(2, '0') }));
+  if (v.num) g.append(s('text', { class: 'txt-num', 'text-anchor': 'middle', y: 22, text: String(v.num).padStart(2, '0') }));
   ligarNo(g, k);
   return g;
 }
@@ -934,7 +1020,8 @@ function camposPessoa(p) {
   return [
     { rot: 'Nome', txt: p.nome || '' },
     { rot: 'Formação', txt: p.formacao || '' },
-    { rot: 'Experiência', txt: p.experiencia || '' },
+    { rot: 'Habilidades', txt: p.experiencia || '' },
+    { rot: 'Atuação CTIS', txt: p.atuacao_ctis || '' },
   ];
 }
 
@@ -1252,8 +1339,15 @@ function campo(rotuloTxt, controle, ajuda) {
     ajuda ? h('small', { class: 'ajuda', text: ajuda }) : null);
 }
 
+// O campo "Atuação CTIS" só aparece quando a coluna existe no banco.
+function temCampoCtis() {
+  return store.demo || dados.pessoas.some((p) => Object.prototype.hasOwnProperty.call(p, 'atuacao_ctis'));
+}
+
 function seletorEixo(valor) {
-  return h('select', {}, dados.eixos.map((e) => h('option', { value: e.id, selected: e.id === valor }, e.nome)));
+  return h('select', {},
+    h('option', { value: '', selected: !eixoDe(valor) }, '— Indefinido (definir depois)'),
+    ...dados.eixos.map((e) => h('option', { value: e.id, selected: e.id === valor }, e.nome)));
 }
 
 function descendentes(id) {
@@ -1353,8 +1447,10 @@ function abrirPessoa(id, preset = {}) {
 
   const formacao = h('textarea', { rows: 3, placeholder: 'Ex.: Graduação em Saúde Coletiva (UnB); mestrado em…' });
   formacao.value = p.formacao || '';
-  const experiencia = h('textarea', { rows: 4, placeholder: 'Atuação, projetos e áreas de experiência' });
+  const experiencia = h('textarea', { rows: 4, placeholder: 'Ex.: análise de dados, Python, mobilização comunitária…' });
   experiencia.value = p.experiencia || '';
+  const ctis = h('textarea', { rows: 3, placeholder: 'Atuação na CTIS' });
+  ctis.value = p.atuacao_ctis || '';
   const nome = h('input', { type: 'text', value: p.nome || '', required: true, placeholder: 'Nome' });
   const selEixo = seletorEixo(p.eixo_id);
   const selPapel = h('select', {},
@@ -1376,7 +1472,8 @@ function abrirPessoa(id, preset = {}) {
     h('div', { class: 'secao destaque' },
       h('h3', { text: 'Ficha' }),
       campo('Formação', formacao),
-      campo('Experiência', experiencia)),
+      campo('Habilidades e competências', experiencia),
+      temCampoCtis() ? campo('Atuação CTIS', ctis) : null),
     h('div', { class: 'secao' },
       h('h3', { text: 'Posição no organograma' }),
       h('div', { class: 'grade-2' },
@@ -1393,6 +1490,7 @@ function abrirPessoa(id, preset = {}) {
       superior_id: selSuperior.value || null, papel: selPapel.value,
       formacao: formacao.value, experiencia: experiencia.value,
     };
+    if (temCampoCtis()) linha.atuacao_ctis = ctis.value;
     if (await salvarEAtualizar(() => store.salvar('pessoas', linha), existente ? 'Ficha salva' : 'Pessoa adicionada')) {
       if (existente) m.fechar(); else abrirPessoa(linha.id);
     }

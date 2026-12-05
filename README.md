@@ -6,6 +6,9 @@ Aplicação web que mostra os **eixos** da equipe e suas **conexões**, com as p
 - **Clique num eixo** para abrir o descritivo e os projetos (editáveis), a equipe, as etapas do fluxo em que o eixo atua e as conexões dele.
 - **Conexões**: podem ligar dois eixos, duas pessoas, ou uma pessoa a um eixo. Para criar ou apagar, use o botão *Conexões* ou a seção de conexões de cada popup.
 - **Fluxo metodológico**: aparece como um anel azul numerado em volta da mandala, separado das conexões, e os eixos ficam dispostos na ordem das etapas. Clicar numa etapa do anel destaca os eixos dela e mostra a descrição logo abaixo da mandala. O botão *Fluxo* muda etapas, ordem e eixos, e a mandala gira junto.
+- **Mandalas-satélite:** eixos que não fazem parte de nenhuma etapa do fluxo metodológico (hoje Inovação e Administrativo) aparecem como mandalas independentes à direita da principal, ligadas ao conjunto por uma faixa. Para levar um eixo para a mandala principal, inclua-o numa etapa em **Fluxo**.
+- **Nomes com eixo indefinido:** pessoas sem eixo não aparecem no mapa; ficam listadas abaixo dele. Clique no nome para abrir a ficha e escolher o eixo.
+- **Ficha:** Formação, Habilidades e competências e Atuação CTIS.
 - **Busca por competências:** a caixa de busca procura em nomes, formação e experiência das pessoas e no nome, descritivo e projetos dos eixos, sem diferenciar acentos nem maiúsculas. Com várias palavras (ex.: `python dados`), aparecem só os registros que têm todas; para pessoas, o nome do eixo também conta (ex.: `epidemiologia território`). Os resultados aparecem numa lista com o trecho encontrado destacado e ficam acesos no mapa.
 - **Acesso livre (configuração atual):** qualquer pessoa com o link vê e edita, sem login.
 - **Acesso restrito (opcional):** só os e-mails autorizados entram, com login por link enviado ao e-mail. Veja "Voltar a restringir o acesso", abaixo.
