@@ -1,6 +1,6 @@
 import { SEED } from '../data/seed.js';
 import { criarStore } from './store.js';
-import { icone, ICONES } from './icones.js?v=2';
+import { icone, ICONES } from './icones.js?v=3';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -258,9 +258,13 @@ function montarEstrutura() {
       botaoIcone('sair', 'Sair', async () => { await store.sair(); usuario = null; telaLogin(); }, 'btn btn-fantasma')) : null);
 
   const topo = h('header', { class: 'topo' },
-    h('div', { class: 'marca' },
-      h('img', { src: 'assets/logo-picaps.png', alt: 'PICAPS — Plataforma de Inteligência Cooperativa com a Atenção Primária à Saúde', class: 'logo' }),
-      h('div', { class: 'titulo' }, h('strong', { text: 'Organograma' }), h('span', { text: 'Linhas de atuação, equipes e fluxo de trabalho' }))),
+    h('div', { class: 'hero' },
+      h('div', { class: 'hero-deco', 'aria-hidden': 'true', html: decoracaoHero() }),
+      h('div', { class: 'hero-logo' },
+        h('img', { src: 'assets/logo-picaps.png', alt: 'PICAPS — Plataforma de Inteligência Cooperativa com a Atenção Primária à Saúde', class: 'logo' })),
+      h('div', { class: 'hero-textos' },
+        h('h1', { text: 'Organograma' }),
+        h('p', { text: 'Linhas de atuação, equipes e fluxo de trabalho' }))),
     acoes);
 
   const banner = store.demo ? h('div', { class: 'banner-demo' },
@@ -275,7 +279,12 @@ function montarEstrutura() {
   refs.filtros = h('div', { class: 'filtros', role: 'group', 'aria-label': 'Destacar uma linha de atuação' });
   refs.ficha = h('div', { class: 'ficha-rapida', role: 'tooltip', hidden: true });
   refs.etapaInfo = h('div', { class: 'etapa-info', role: 'status', 'aria-live': 'polite' });
-  refs.btnTela = botaoIcone('expandir', 'Tela cheia', alternarTelaCheia, 'btn btn-peq btn-tela');
+  refs.btnTela = botaoIcone('expandir', 'Tela cheia', alternarTelaCheia, 'btn btn-barra btn-tela');
+  refs.legenda.hidden = true;
+  refs.legenda.id = 'legenda-mapa';
+  refs.btnLegenda = botaoIcone('camadas', 'Legenda', () => abrirLegenda(refs.legenda.hidden), 'btn btn-barra btn-legenda');
+  refs.btnLegenda.setAttribute('aria-expanded', 'false');
+  refs.btnLegenda.setAttribute('aria-controls', 'legenda-mapa');
   const zoom = h('div', { class: 'zoom' },
     h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Aproximar', html: icone('mais', 18), onclick: () => zoomCentro(1.25) }),
     h('button', { class: 'btn-zoom', type: 'button', 'aria-label': 'Afastar', html: icone('menos', 18), onclick: () => zoomCentro(0.8) }),
@@ -283,13 +292,9 @@ function montarEstrutura() {
 
   refs.area = h('main', { class: 'area-mapa' },
     h('div', { class: 'cabecalho-mapa' },
-      h('div', { class: 'cab-linha' },
-        h('div', { class: 'cab-textos' },
-          h('h2', { text: 'Organograma' }),
-          h('p', { class: 'sutil', text: 'Clique numa linha de atuação ou num nome para ver e editar. Arraste para mover; aproxime para ver os nomes da equipe.' })),
-        refs.btnTela),
-      refs.filtros,
-      refs.legenda),
+      h('div', { class: 'barra-mapa' },
+        refs.filtros,
+        h('div', { class: 'barra-acoes' }, refs.btnLegenda, refs.btnTela, refs.legenda))),
     refs.mapa, zoom, refs.ficha, refs.etapaInfo);
   const rodape = h('footer', { class: 'rodape' },
     h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }));
@@ -298,6 +303,11 @@ function montarEstrutura() {
 
   if (!ui.ouvintesGlobais) {
     ui.ouvintesGlobais = true;
+    // fecha a legenda ao clicar fora dela ou com Esc
+    document.addEventListener('pointerdown', (ev) => {
+      if (refs.legenda && !refs.legenda.hidden && !ev.target.closest('.barra-acoes')) abrirLegenda(false);
+    });
+    document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && refs.legenda && !refs.legenda.hidden) abrirLegenda(false); });
     document.addEventListener('fullscreenchange', sincronizarTelaCheia);
     document.addEventListener('webkitfullscreenchange', sincronizarTelaCheia);
     document.addEventListener('keydown', (ev) => {
@@ -359,6 +369,23 @@ function sincronizarTelaCheia() {
   else requestAnimationFrame(aplicarVista);
 }
 
+function abrirLegenda(abrir) {
+  if (!refs.legenda) return;
+  refs.legenda.hidden = !abrir;
+  refs.btnLegenda.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+  refs.btnLegenda.classList.toggle('ativo', abrir);
+}
+
+// Linhas finas em arco, à direita da faixa do topo (só decoração).
+function decoracaoHero() {
+  const circ = [[1120, 120, 330], [1120, 120, 250], [1120, 120, 170], [1300, 210, 260], [1300, 210, 190], [980, -60, 210]]
+    .map(([cx, cy, r]) => `<circle cx="${cx}" cy="${cy}" r="${r}"/>`).join('');
+  return `<svg viewBox="0 0 1400 280" preserveAspectRatio="xMaxYMid slice" width="100%" height="100%">
+    <g fill="none" stroke="#fff" stroke-opacity=".13" stroke-width="1.4">${circ}</g>
+    <path d="M0 200 C 260 236 520 182 760 208 S 1200 256 1400 212 L1400 280 L0 280 Z" fill="#F4F6F9" fill-opacity=".22"/>
+  </svg>`;
+}
+
 function montarLegenda() {
   const toggle = (chaveCamada, texto, amostra) => {
     const cb = h('input', { type: 'checkbox', checked: ui.camadas[chaveCamada] });
@@ -368,11 +395,13 @@ function montarLegenda() {
   const amostra = (svg) => h('span', { class: 'amostra', html: `<svg width="34" height="20" aria-hidden="true">${svg}</svg>` });
   return h('aside', { class: 'legenda', 'aria-label': 'Legenda do mapa' },
     h('div', { class: 'leg-titulo', text: 'Legenda' }),
+    h('div', { class: 'leg-grupo', text: 'Elementos' }),
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="9" fill="#3B5BA9"/>'), h('span', { text: 'Linha de atuação' })),
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8" fill="#E3E8F4" stroke="#3B5BA9" stroke-width="2.5"/>'), h('span', { text: 'Referência' })),
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="5.5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Equipe' })),
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8.5" fill="none" stroke="#E3A600" stroke-width="2.5"/><circle cx="17" cy="10" r="5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Atua em outra linha' })),
     h('div', { class: 'leg-sep' }),
+    h('div', { class: 'leg-grupo', text: 'Mostrar no mapa' }),
     toggle('hier', 'Subníveis', amostra('<path d="M2 10 H32" stroke="#3B5BA9" stroke-width="1.6" opacity=".7"/>')),
     toggle('eixos', 'Linhas que trabalham juntas', amostra('<path d="M3 10 H31" stroke="#8792A6" stroke-width="7" stroke-linecap="round" opacity=".5"/>')),
     toggle('pessoas', 'Pessoa ligada a outra linha', amostra('<path d="M2 10 H32" stroke="#E3A600" stroke-width="2.6" stroke-dasharray="6 5"/>')));
@@ -790,6 +819,8 @@ function renderMapa() {
   const xMax = Math.max(lim, ...sats.map((x) => x.cx + x.ext + 40));
   const yLim = Math.max(rRotulo + 80, ...sats.map((x) => Math.abs(x.cy) + x.ext + 90));
   const svg = s('svg', { viewBox: `${-lim} ${-yLim} ${lim + xMax} ${yLim * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Organograma: linhas de atuação, pessoas e conexões' });
+  // no celular, a altura do mapa acompanha a proporção do desenho (evita faixas vazias)
+  refs.mapa.style.setProperty('--proporcao', ((yLim * 2) / (lim + xMax)).toFixed(3));
   const vp = s('g', { class: 'vp' });
   const gSetores = s('g', { class: 'cam-setores' });
   const gHier = s('g', { class: 'cam-hier' });
