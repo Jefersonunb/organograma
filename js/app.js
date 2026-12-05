@@ -853,21 +853,25 @@ function renderMapa() {
   });
 
   // centro da rede
-  gCentro.append(s('circle', { r: 84, class: 'hub' }));
   const coord = coordenacaoGeral()[0];
-  const resumo = `${dados.pessoas.length} pessoas · ${dados.eixos.length} linhas`;
   if (coord) {
-    // coordenação geral no centro; clicar abre a ficha
+    // disco central acima das linhas de conexão, para o total ficar legível
+    gNos.append(s('circle', { r: 100, class: 'hub' }));
+    // coordenação geral no topo do centro (clicar abre a ficha) e, em destaque, o total geral
     const kc = chave('pessoa', coord.id);
-    const g = s('g', { class: 'no no-pessoa ref no-centro', 'data-k': kc, tabindex: '0', role: 'button', 'aria-label': `${coord.nome}, coordenação geral: abrir ficha`, transform: 'translate(0 -16)' });
-    g.append(s('circle', { r: 34, class: 'corpo', fill: '#EEF2FA', stroke: '#1E3A8A', 'stroke-width': 3 }));
-    g.append(s('text', { class: 'txt-ini-centro', 'text-anchor': 'middle', y: 8, text: iniciais(coord.nome) }));
+    const g = s('g', { class: 'no no-pessoa ref no-centro', 'data-k': kc, tabindex: '0', role: 'button', 'aria-label': `${coord.nome}, coordenação geral: abrir ficha`, transform: 'translate(0 -58)' });
+    g.append(s('circle', { r: 22, class: 'corpo', fill: '#EEF2FA', stroke: '#1E3A8A', 'stroke-width': 2.5 }));
+    g.append(s('text', { class: 'txt-ini-centro', 'text-anchor': 'middle', y: 6, text: iniciais(coord.nome) }));
     ligarNo(g, kc);
     // na camada de cima, para as linhas de conexão não cobrirem nem bloquearem o clique
     gNos.append(g,
-      s('text', { class: 'txt-hub-nome', 'text-anchor': 'middle', y: 42, text: coord.nome }),
-      s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 62, text: resumo }));
+      s('text', { class: 'txt-hub-nome', 'text-anchor': 'middle', y: -18, text: coord.nome }),
+      s('line', { x1: -40, x2: 40, y1: -6, y2: -6, class: 'hub-divisor' }),
+      s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: 36, text: String(dados.pessoas.length) }),
+      s('text', { class: 'txt-hub', 'text-anchor': 'middle', y: 57, text: 'pessoas' }),
+      s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 75, text: `em ${dados.eixos.length} linhas de atuação` }));
   } else {
+    gCentro.append(s('circle', { r: 100, class: 'hub' }));
     gCentro.append(s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: -4, text: String(dados.pessoas.length) }));
     gCentro.append(s('text', { class: 'txt-hub', 'text-anchor': 'middle', y: 20, text: 'pessoas' }));
     gCentro.append(s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 40, text: `${dados.eixos.length} linhas` }));

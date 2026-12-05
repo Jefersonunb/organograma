@@ -206,11 +206,12 @@ body.com-tela-cheia { overflow: hidden; }
 .txt-setor { font-size: 24px; font-weight: 700; letter-spacing: -.01em; pointer-events: none; }
 .txt-setor-info { font-size: 16px; font-weight: 600; fill: var(--tinta); pointer-events: none; }
 .hub { fill: #fff; stroke: #D5DAE3; stroke-width: 1.5; }
-.txt-hub-num { font-size: 38px; font-weight: 700; fill: var(--azul); }
+.txt-hub-num { font-size: 54px; font-weight: 800; fill: var(--azul); letter-spacing: -1px; }
 .txt-hub { font-size: 15px; font-weight: 600; fill: var(--tinta); }
 .txt-hub.sutil { font-size: 13px; font-weight: 500; fill: var(--sutil); }
-.txt-hub-nome { font-size: 17px; font-weight: 700; fill: var(--azul); }
-.txt-ini-centro { font-size: 20px; font-weight: 700; fill: #1E3A8A; pointer-events: none; }
+.txt-hub-nome { font-size: 14px; font-weight: 700; fill: var(--tinta); }
+.hub-divisor { stroke: var(--linha); stroke-width: 1.5; }
+.txt-ini-centro { font-size: 15px; font-weight: 700; fill: #1E3A8A; pointer-events: none; }
 .anel-ponte { fill: none; stroke: var(--ponte); stroke-width: 2.5; }
 .svg-mapa .txt-nome.membro { opacity: 0; transition: opacity .2s; }
 .svg-mapa.perto .txt-nome.membro,
