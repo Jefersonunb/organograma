@@ -58,6 +58,10 @@ function uid(prefixo) {
 const chave = (tipo, id) => (tipo === 'eixo' ? 'e:' : 'p:') + id;
 const eixoDe = (id) => dados.eixos.find((e) => e.id === id);
 const pessoaDe = (id) => dados.pessoas.find((p) => p.id === id);
+// Referência da linha ou coordenação geral: mesmo destaque visual e vêm primeiro na equipe.
+const ehLider = (p) => p && (p.papel === 'referencia' || p.papel === 'coordenacao');
+const rotuloPapel = (p) => (p.papel === 'coordenacao' ? 'Coordenação geral' : p.papel === 'referencia' ? 'Referência' : 'Equipe');
+const coordenacaoGeral = () => dados.pessoas.filter((p) => p.papel === 'coordenacao').sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 const normalizar = (t) => (t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 function iniciais(nome) {
   const partes = (nome || '?').trim().split(/\s+/);
@@ -590,7 +594,7 @@ function calcularLayout() {
     const pc = (r, ang) => { const q = polar(r, ang); return { x: q.x + cfg.cx, y: q.y + cfg.cy }; };
     const membros = dados.pessoas.filter((p) => p.eixo_id === e.id);
     const ids = new Set(membros.map((p) => p.id));
-    const ordenar = (l) => l.sort((x, y) => (x.papel === 'referencia' ? -1 : 0) - (y.papel === 'referencia' ? -1 : 0) || x.nome.localeCompare(y.nome, 'pt-BR'));
+    const ordenar = (l) => l.sort((x, y) => (ehLider(x) ? -1 : 0) - (ehLider(y) ? -1 : 0) || x.nome.localeCompare(y.nome, 'pt-BR'));
     const filhosDe = (id) => ordenar(membros.filter((p) => p.superior_id === id && p.id !== id));
     // quem responde a alguém de outra linha: esse chefe aparece também aqui (nó tracejado),
     // com a equipe ligada a ele; o lugar principal dele continua na linha de origem
@@ -662,7 +666,7 @@ function calcularLayout() {
           destino.set(kp(p), {
             fantasma: externos.has(p.id) ? chave('pessoa', p.id) : null,
             ...pc(r, ang), a: ang, tipo: 'pessoa', item: p, pai, nivel,
-            r: p.papel === 'referencia' ? 24 : temFilhos ? 17 : 12, cor: e.cor, temFilhos,
+            r: ehLider(p) ? 24 : temFilhos ? 17 : 12, cor: e.cor, temFilhos,
           });
         });
       });
@@ -795,29 +799,9 @@ function renderMapa() {
   const gNos = s('g', { class: 'cam-nos' });
 
   // setores coloridos e nomes dos eixos na borda
-  // mandalas-satélite: disco, nome e ligação com o todo da mandala principal
+  // mandalas-satélite: disco e nome
   sats.forEach((sat) => {
     const k = chave('eixo', sat.e.id);
-    const ang = Math.atan2(sat.cy, sat.cx);
-    const ux = Math.cos(ang);
-    const uy = Math.sin(ang);
-    // a ligação aponta para a mandala principal, mas para antes do anel (fica um respiro)
-    const rPonta = rS + 84 + 150; // depois dos nomes das linhas da mandala principal
-    const ponta = { x: ux * rPonta, y: uy * rPonta };
-    const base = { x: ux * (rPonta + 34), y: uy * (rPonta + 34) };
-    const fimR = Math.hypot(sat.cx, sat.cy) - sat.ext - 18;
-    const fim = { x: ux * fimR, y: uy * fimR };
-    const f = (v) => v.toFixed(1);
-    const lig = s('path', { d: `M${f(base.x)} ${f(base.y)}L${f(fim.x)} ${f(fim.y)}`, class: 'l-satelite', stroke: sat.e.cor, 'data-k': k });
-    lig.append(s('title', { text: `${sat.e.nome} ligada ao conjunto do organograma` }));
-    gSetores.append(lig);
-    const px = -uy;
-    const py = ux;
-    const lado = 22;
-    gSetores.append(s('path', {
-      d: `M${f(ponta.x)} ${f(ponta.y)}L${f(base.x + px * lado)} ${f(base.y + py * lado)}L${f(base.x - px * lado)} ${f(base.y - py * lado)}Z`,
-      class: 'seta-satelite', fill: sat.e.cor, 'data-k': k,
-    }));
     gSetores.append(s('circle', { cx: sat.cx.toFixed(1), cy: sat.cy.toFixed(1), r: sat.ext, class: 'setor setor-satelite', fill: sat.e.cor, stroke: sat.e.cor, 'data-k': k }));
     const membros = dados.pessoas.filter((pp) => pp.eixo_id === sat.e.id).length;
     // satélite de cima: nome acima do disco; de baixo: nome abaixo (não invade a vizinha)
@@ -870,9 +854,24 @@ function renderMapa() {
 
   // centro da rede
   gCentro.append(s('circle', { r: 84, class: 'hub' }));
-  gCentro.append(s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: -4, text: String(dados.pessoas.length) }));
-  gCentro.append(s('text', { class: 'txt-hub', 'text-anchor': 'middle', y: 20, text: 'pessoas' }));
-  gCentro.append(s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 40, text: `${dados.eixos.length} linhas` }));
+  const coord = coordenacaoGeral()[0];
+  const resumo = `${dados.pessoas.length} pessoas · ${dados.eixos.length} linhas`;
+  if (coord) {
+    // coordenação geral no centro; clicar abre a ficha
+    const kc = chave('pessoa', coord.id);
+    const g = s('g', { class: 'no no-pessoa ref no-centro', 'data-k': kc, tabindex: '0', role: 'button', 'aria-label': `${coord.nome}, coordenação geral: abrir ficha`, transform: 'translate(0 -16)' });
+    g.append(s('circle', { r: 34, class: 'corpo', fill: '#EEF2FA', stroke: '#1E3A8A', 'stroke-width': 3 }));
+    g.append(s('text', { class: 'txt-ini-centro', 'text-anchor': 'middle', y: 8, text: iniciais(coord.nome) }));
+    ligarNo(g, kc);
+    // na camada de cima, para as linhas de conexão não cobrirem nem bloquearem o clique
+    gNos.append(g,
+      s('text', { class: 'txt-hub-nome', 'text-anchor': 'middle', y: 42, text: coord.nome }),
+      s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 62, text: resumo }));
+  } else {
+    gCentro.append(s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: -4, text: String(dados.pessoas.length) }));
+    gCentro.append(s('text', { class: 'txt-hub', 'text-anchor': 'middle', y: 20, text: 'pessoas' }));
+    gCentro.append(s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 40, text: `${dados.eixos.length} linhas` }));
+  }
 
   layout.forEach((v, k) => { if (v.tipo === 'eixo') gNos.append(noEixo(v, k)); });
   layout.forEach((v, k) => { if (v.tipo === 'pessoa') gNos.append(noPessoa(v, v.fantasma || k, ponte.has(v.fantasma || k))); });
@@ -908,7 +907,7 @@ function noEixo(v, k) {
 
 function noPessoa(v, k, ehPonte) {
   const p = v.item;
-  const ref = p.papel === 'referencia';
+  const ref = ehLider(p);
   const g = s('g', {
     class: `no no-pessoa${ref ? ' ref' : ''}${ehPonte ? ' ponte' : ''}${v.fantasma ? ' fantasma' : ''}`, transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
     'data-k': k, tabindex: '0', role: 'button', 'aria-label': `${p.nome}${ehPonte ? ', atua em outra linha' : ''}: abrir ficha`,
@@ -967,7 +966,7 @@ function mostrarFicha(k, g) {
     partes = [
       h('div', { class: 'fr-cab' },
         h('span', { class: 'fr-av', style: `background:${tint(cor, 0.18)};color:${cor}`, text: iniciais(item.nome) }),
-        h('div', {}, h('strong', { text: item.nome }), h('small', { text: `${item.papel === 'referencia' ? 'Referência' : 'Equipe'}${e ? ' · ' + e.nome : ''}` }))),
+        h('div', {}, h('strong', { text: item.nome }), h('small', { text: `${rotuloPapel(item)}${e ? ' · ' + e.nome : ''}` }))),
       linha('Formação', resumir(item.formacao, 110)),
       outros.length ? h('div', { class: 'fr-ponte', text: `Também em: ${outros.join(', ')}` }) : null,
     ];
@@ -1483,8 +1482,9 @@ function abrirPessoa(id, preset = {}) {
   const nome = h('input', { type: 'text', value: p.nome || '', required: true, placeholder: 'Nome' });
   const selEixo = seletorEixo(p.eixo_id);
   const selPapel = h('select', {},
+    h('option', { value: 'coordenacao', selected: p.papel === 'coordenacao' }, 'Coordenação geral (centro da mandala)'),
     h('option', { value: 'referencia', selected: p.papel === 'referencia' }, 'Referência da linha'),
-    h('option', { value: 'equipe', selected: p.papel !== 'referencia' }, 'Equipe'));
+    h('option', { value: 'equipe', selected: !ehLider(p) }, 'Equipe'));
   const selSuperior = h('select', {});
   const preencherSuperior = () => {
     const proibidos = descendentes(p.id);
@@ -1541,7 +1541,7 @@ function abrirPessoa(id, preset = {}) {
 
   const m = modal({
     titulo: existente ? p.nome : 'Nova pessoa',
-    subtitulo: eixo ? `${p.papel === 'referencia' ? 'Referência' : 'Equipe'} · ${eixo.nome}` : null,
+    subtitulo: eixo ? `${rotuloPapel(p)} · ${eixo.nome}` : (p.papel === 'coordenacao' ? 'Coordenação geral' : null),
     cor: eixo ? eixo.cor : null,
     nomeIcone: eixo ? eixo.icone : null,
     corpo,
@@ -1560,14 +1560,14 @@ function abrirPessoa(id, preset = {}) {
 function arvoreEquipe(eixoId) {
   const membros = dados.pessoas.filter((p) => p.eixo_id === eixoId);
   const ids = new Set(membros.map((p) => p.id));
-  const ordenar = (l) => l.sort((a, b) => (a.papel === 'referencia' ? -1 : 0) - (b.papel === 'referencia' ? -1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const ordenar = (l) => l.sort((a, b) => (ehLider(a) ? -1 : 0) - (ehLider(b) ? -1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
   const visit = new Set();
   const ramo = (lista) => h('ul', { class: 'arvore' }, ordenar(lista).filter((p) => !visit.has(p.id)).map((p) => {
     visit.add(p.id);
     const filhos = membros.filter((x) => x.superior_id === p.id && x.id !== p.id);
     return h('li', {},
-      h('button', { type: 'button', class: `pessoa-btn${p.papel === 'referencia' ? ' ref' : ''}`, onclick: () => abrirPessoa(p.id) },
-        p.nome, p.papel === 'referencia' ? h('small', { text: 'referência' }) : null),
+      h('button', { type: 'button', class: `pessoa-btn${ehLider(p) ? ' ref' : ''}`, onclick: () => abrirPessoa(p.id) },
+        p.nome, ehLider(p) ? h('small', { text: rotuloPapel(p).toLowerCase() }) : null),
       filhos.length ? ramo(filhos) : null);
   }));
   const raizes = membros.filter((p) => !p.superior_id || !ids.has(p.superior_id));

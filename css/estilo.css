@@ -208,6 +208,8 @@ body.com-tela-cheia { overflow: hidden; }
 .txt-hub-num { font-size: 38px; font-weight: 700; fill: var(--azul); }
 .txt-hub { font-size: 15px; font-weight: 600; fill: var(--tinta); }
 .txt-hub.sutil { font-size: 13px; font-weight: 500; fill: var(--sutil); }
+.txt-hub-nome { font-size: 17px; font-weight: 700; fill: var(--azul); }
+.txt-ini-centro { font-size: 20px; font-weight: 700; fill: #1E3A8A; pointer-events: none; }
 .anel-ponte { fill: none; stroke: var(--laranja); stroke-width: 2.5; }
 .svg-mapa .txt-nome.membro { opacity: 0; transition: opacity .2s; }
 .svg-mapa.perto .txt-nome.membro,
@@ -388,8 +390,6 @@ label.leg-item { cursor: pointer; }
 .area-mapa.tela-cheia .mapa { padding: 8px; height: 100%; }
 
 /* mandalas-satélite */
-.l-satelite { fill: none; stroke-width: 18; stroke-linecap: round; opacity: .22; }
-.seta-satelite { opacity: .45; }
 /* chefe de outra linha mostrado também aqui */
 .no-pessoa.fantasma .corpo { stroke-dasharray: 4 3; fill: #fff; }
 .setor-satelite { fill-opacity: .07; stroke-opacity: .35; stroke-width: 1.5; stroke-dasharray: 6 6; }

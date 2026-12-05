@@ -34,7 +34,7 @@ create table if not exists public.pessoas (
   nome text not null,
   eixo_id text references public.eixos(id) on delete set null,
   superior_id text references public.pessoas(id) on delete set null,
-  papel text not null default 'equipe' check (papel in ('referencia', 'equipe')),
+  papel text not null default 'equipe' check (papel in ('referencia', 'equipe', 'coordenacao')),
   formacao text not null default '',
   experiencia text not null default '',
   bolsa text not null default '',
