@@ -783,13 +783,25 @@ function renderMapa() {
   sats.forEach((sat) => {
     const k = chave('eixo', sat.e.id);
     const ang = Math.atan2(sat.cy, sat.cx);
-    const ini = { x: Math.cos(ang) * (rS + 62), y: Math.sin(ang) * (rS + 62) };
-    const fimR = Math.hypot(sat.cx, sat.cy) - sat.ext;
-    const fim = { x: Math.cos(ang) * fimR, y: Math.sin(ang) * fimR };
-    const lig = s('path', { d: `M${ini.x.toFixed(1)} ${ini.y.toFixed(1)}L${fim.x.toFixed(1)} ${fim.y.toFixed(1)}`, class: 'l-satelite', stroke: sat.e.cor, 'data-k': k });
+    const ux = Math.cos(ang);
+    const uy = Math.sin(ang);
+    // a ligação aponta para a mandala principal, mas para antes do anel (fica um respiro)
+    const rPonta = rS + 54 + 70;
+    const ponta = { x: ux * rPonta, y: uy * rPonta };
+    const base = { x: ux * (rPonta + 34), y: uy * (rPonta + 34) };
+    const fimR = Math.hypot(sat.cx, sat.cy) - sat.ext - 18;
+    const fim = { x: ux * fimR, y: uy * fimR };
+    const f = (v) => v.toFixed(1);
+    const lig = s('path', { d: `M${f(base.x)} ${f(base.y)}L${f(fim.x)} ${f(fim.y)}`, class: 'l-satelite', stroke: sat.e.cor, 'data-k': k });
     lig.append(s('title', { text: `${sat.e.nome} ligado ao conjunto dos eixos` }));
     gSetores.append(lig);
-    gSetores.append(s('circle', { cx: ini.x.toFixed(1), cy: ini.y.toFixed(1), r: 9, class: 'pino-satelite', fill: sat.e.cor, 'data-k': k }));
+    const px = -uy;
+    const py = ux;
+    const lado = 22;
+    gSetores.append(s('path', {
+      d: `M${f(ponta.x)} ${f(ponta.y)}L${f(base.x + px * lado)} ${f(base.y + py * lado)}L${f(base.x - px * lado)} ${f(base.y - py * lado)}Z`,
+      class: 'seta-satelite', fill: sat.e.cor, 'data-k': k,
+    }));
     gSetores.append(s('circle', { cx: sat.cx.toFixed(1), cy: sat.cy.toFixed(1), r: sat.ext, class: 'setor setor-satelite', fill: sat.e.cor, stroke: sat.e.cor, 'data-k': k }));
     const membros = dados.pessoas.filter((pp) => pp.eixo_id === sat.e.id).length;
     const yTopo = sat.cy - sat.ext - 46;

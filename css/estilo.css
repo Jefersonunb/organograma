@@ -389,7 +389,7 @@ label.leg-item { cursor: pointer; }
 
 /* mandalas-satélite */
 .l-satelite { fill: none; stroke-width: 18; stroke-linecap: round; opacity: .22; }
-.pino-satelite { opacity: .55; }
+.seta-satelite { opacity: .45; }
 .setor-satelite { fill-opacity: .07; stroke-opacity: .35; stroke-width: 1.5; stroke-dasharray: 6 6; }
 
 /* nomes com eixo indefinido */
