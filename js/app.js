@@ -703,12 +703,18 @@ function calcularLayout() {
     let ext = 120;
     local.set(chave('eixo', e.id), { x: 0, y: 0, a: 0, tipo: 'eixo', r: 40, item: e, num: null, satelite: e.id });
     distribuir(e, { a: 0, util: 330, RAIOS: RS, passo1: 34, passo2: 21, cx: 0, cy: 0, destino: local, onRaio: (r) => { ext = Math.max(ext, r + 60); } });
-    const angulo = sats.length === 1 ? 0 : -34 + (68 * i) / (sats.length - 1);
-    satelites.push({ e, local, ext, angulo });
+    satelites.push({ e, local, ext });
   });
   const extMax = Math.max(0, ...satelites.map((x) => x.ext));
+  // satélites lado a lado, quase encostadas (atuam próximas), centradas à direita da principal
+  const dSat = rRotulo + 300 + extMax;
+  const VAO = 40;
+  const passos = satelites.map((sat, i) => (i ? 2 * Math.asin(Math.min(1, (satelites[i - 1].ext + sat.ext + VAO) / (2 * dSat))) * 180 / Math.PI : 0));
+  const total = passos.reduce((t, x) => t + x, 0);
+  let acum = -total / 2;
+  satelites.forEach((sat, i) => { acum += passos[i]; sat.angulo = acum; });
   satelites.forEach((sat) => {
-    const d = rRotulo + 190 + extMax;
+    const d = dSat;
     const c = polar(d, sat.angulo);
     sat.cx = c.x; sat.cy = c.y;
     sat.local.forEach((v, k) => pos.set(k, { ...v, x: v.x + c.x, y: v.y + c.y, satelite: sat.e.id }));
@@ -786,7 +792,7 @@ function renderMapa() {
     const ux = Math.cos(ang);
     const uy = Math.sin(ang);
     // a ligação aponta para a mandala principal, mas para antes do anel (fica um respiro)
-    const rPonta = rS + 54 + 70;
+    const rPonta = rS + 84 + 150; // depois dos nomes das linhas da mandala principal
     const ponta = { x: ux * rPonta, y: uy * rPonta };
     const base = { x: ux * (rPonta + 34), y: uy * (rPonta + 34) };
     const fimR = Math.hypot(sat.cx, sat.cy) - sat.ext - 18;
@@ -804,7 +810,8 @@ function renderMapa() {
     }));
     gSetores.append(s('circle', { cx: sat.cx.toFixed(1), cy: sat.cy.toFixed(1), r: sat.ext, class: 'setor setor-satelite', fill: sat.e.cor, stroke: sat.e.cor, 'data-k': k }));
     const membros = dados.pessoas.filter((pp) => pp.eixo_id === sat.e.id).length;
-    const yTopo = sat.cy - sat.ext - 46;
+    // satélite de cima: nome acima do disco; de baixo: nome abaixo (não invade a vizinha)
+    const yTopo = sat.cy > 0 ? sat.cy + sat.ext + 40 : sat.cy - sat.ext - 46;
     gSetores.append(s('text', { class: 'txt-setor', x: sat.cx.toFixed(1), y: yTopo.toFixed(1), 'text-anchor': 'middle', fill: sat.e.cor, 'data-k': k, text: sat.e.sigla || sat.e.nome }));
     gSetores.append(s('text', { class: 'txt-setor-info', x: sat.cx.toFixed(1), y: (yTopo + 23).toFixed(1), 'text-anchor': 'middle', 'data-k': k, text: `${membros} ${membros === 1 ? 'membro' : 'membros'}` }));
   });
