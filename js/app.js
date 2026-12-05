@@ -285,7 +285,7 @@ function montarEstrutura() {
     h('div', { class: 'cabecalho-mapa' },
       h('div', { class: 'cab-linha' },
         h('div', { class: 'cab-textos' },
-          h('h2', { text: 'Organograma e fluxo metodológico' }),
+          h('h2', { text: 'Organograma' }),
           h('p', { class: 'sutil', text: 'Clique numa linha de atuação ou num nome para ver e editar. Arraste para mover; aproxime para ver os nomes da equipe.' })),
         refs.btnTela),
       refs.filtros,
