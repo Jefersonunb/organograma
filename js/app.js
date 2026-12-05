@@ -69,7 +69,7 @@ function itemDaChave(k) {
 function rotulo(k) {
   if (k.startsWith('e:')) {
     const e = eixoDe(k.slice(2));
-    return e ? `Eixo ${e.nome}` : 'Eixo removido';
+    return e ? `${e.nome}` : 'Linha de atuação removida';
   }
   const p = pessoaDe(k.slice(2));
   if (!p) return 'Pessoa removida';
@@ -174,7 +174,7 @@ function telaLogin() {
     } finally { botao.disabled = false; }
   } },
   h('label', { for: 'email-login' }, 'E-mail'), email, botao, msg);
-  $app.replaceChildren(telaCartao('Eixos e Conexões', 'Acesso restrito a pessoas autorizadas. Informe seu e-mail para receber um link de entrada.', form));
+  $app.replaceChildren(telaCartao('Organograma', 'Acesso restrito a pessoas autorizadas. Informe seu e-mail para receber um link de entrada.', form));
   email.focus();
 }
 
@@ -232,8 +232,8 @@ function montarEstrutura() {
   const busca = h('input', {
     type: 'search', class: 'busca',
     placeholder: 'Buscar nome, formação, competência…',
-    'aria-label': 'Buscar por nome, formação, experiência, eixo, descritivo ou projeto',
-    title: 'Procura em nomes, formação e experiência das pessoas e no nome, descritivo e projetos dos eixos. Várias palavras: mostra quem tem todas.',
+    'aria-label': 'Buscar por nome, formação, habilidades, linha de atuação, descritivo ou projeto',
+    title: 'Procura em nomes, formação, habilidades e atuação CTIS das pessoas e no nome, descritivo e projetos das linhas de atuação. Várias palavras: mostra quem tem todas.',
     oninput: (ev) => { ui.busca = ev.target.value; aplicarBusca(); renderResultados(); },
     onfocus: () => renderResultados(),
     onblur: () => { setTimeout(() => { if (refs.resultados) refs.resultados.hidden = true; }, 150); },
@@ -256,7 +256,7 @@ function montarEstrutura() {
   const topo = h('header', { class: 'topo' },
     h('div', { class: 'marca' },
       h('img', { src: 'assets/logo-picaps.png', alt: 'PICAPS — Plataforma de Inteligência Cooperativa com a Atenção Primária à Saúde', class: 'logo' }),
-      h('div', { class: 'titulo' }, h('strong', { text: 'Eixos e Conexões' }), h('span', { text: 'Eixos, equipes e fluxo de trabalho' }))),
+      h('div', { class: 'titulo' }, h('strong', { text: 'Organograma' }), h('span', { text: 'Linhas de atuação, equipes e fluxo de trabalho' }))),
     acoes);
 
   const banner = store.demo ? h('div', { class: 'banner-demo' },
@@ -268,7 +268,7 @@ function montarEstrutura() {
 
   refs.mapa = h('div', { class: 'mapa' });
   refs.legenda = montarLegenda();
-  refs.filtros = h('div', { class: 'filtros', role: 'group', 'aria-label': 'Destacar um eixo' });
+  refs.filtros = h('div', { class: 'filtros', role: 'group', 'aria-label': 'Destacar uma linha de atuação' });
   refs.ficha = h('div', { class: 'ficha-rapida', role: 'tooltip', hidden: true });
   refs.etapaInfo = h('div', { class: 'etapa-info', role: 'status', 'aria-live': 'polite' });
   refs.btnTela = botaoIcone('expandir', 'Tela cheia', alternarTelaCheia, 'btn btn-peq btn-tela');
@@ -281,15 +281,15 @@ function montarEstrutura() {
     h('div', { class: 'cabecalho-mapa' },
       h('div', { class: 'cab-linha' },
         h('div', { class: 'cab-textos' },
-          h('h2', { text: 'Mapa de eixos, conexões e fluxo metodológico' }),
-          h('p', { class: 'sutil', text: 'Clique em um eixo ou nome para ver e editar. Arraste para mover; aproxime para ver os nomes da equipe.' })),
+          h('h2', { text: 'Organograma e fluxo metodológico' }),
+          h('p', { class: 'sutil', text: 'Clique numa linha de atuação ou num nome para ver e editar. Arraste para mover; aproxime para ver os nomes da equipe.' })),
         refs.btnTela),
       refs.filtros,
       refs.legenda),
     refs.mapa, zoom, refs.ficha, refs.etapaInfo);
   const rodape = h('footer', { class: 'rodape' },
     h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }));
-  refs.indefinidos = h('section', { class: 'indefinidos', 'aria-label': 'Nomes com eixo indefinido', hidden: true });
+  refs.indefinidos = h('section', { class: 'indefinidos', 'aria-label': 'Nomes com linha de atuação indefinida', hidden: true });
   $app.replaceChildren(topo, banner || '', refs.area, refs.indefinidos, rodape);
 
   if (!ui.ouvintesGlobais) {
@@ -364,14 +364,14 @@ function montarLegenda() {
   const amostra = (svg) => h('span', { class: 'amostra', html: `<svg width="34" height="20" aria-hidden="true">${svg}</svg>` });
   return h('aside', { class: 'legenda', 'aria-label': 'Legenda do mapa' },
     h('div', { class: 'leg-titulo', text: 'Legenda' }),
-    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="9" fill="#3B5BA9"/>'), h('span', { text: 'Eixo' })),
+    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="9" fill="#3B5BA9"/>'), h('span', { text: 'Linha de atuação' })),
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8" fill="#E3E8F4" stroke="#3B5BA9" stroke-width="2.5"/>'), h('span', { text: 'Referência' })),
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="5.5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Equipe' })),
-    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8.5" fill="none" stroke="#D9632B" stroke-width="2.5"/><circle cx="17" cy="10" r="5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Atua em outro eixo' })),
+    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8.5" fill="none" stroke="#D9632B" stroke-width="2.5"/><circle cx="17" cy="10" r="5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Atua em outra linha' })),
     h('div', { class: 'leg-sep' }),
     toggle('hier', 'Subníveis', amostra('<path d="M2 10 H32" stroke="#3B5BA9" stroke-width="1.6" opacity=".7"/>')),
-    toggle('eixos', 'Eixos que trabalham juntos', amostra('<path d="M3 10 H31" stroke="#8792A6" stroke-width="7" stroke-linecap="round" opacity=".5"/>')),
-    toggle('pessoas', 'Pessoa ligada a outro eixo', amostra('<path d="M2 10 H32" stroke="#D9632B" stroke-width="2" stroke-dasharray="6 5"/>')));
+    toggle('eixos', 'Linhas que trabalham juntas', amostra('<path d="M3 10 H31" stroke="#8792A6" stroke-width="7" stroke-linecap="round" opacity=".5"/>')),
+    toggle('pessoas', 'Pessoa ligada a outra linha', amostra('<path d="M2 10 H32" stroke="#D9632B" stroke-width="2" stroke-dasharray="6 5"/>')));
 }
 
 function renderFiltros() {
@@ -380,7 +380,7 @@ function renderFiltros() {
     const ativo = ui.filtroEixo === e.id;
     return h('button', {
       type: 'button', class: `chip-filtro${ativo ? ' ativo' : ''}`, style: `--cor:${e.cor}`, 'aria-pressed': ativo ? 'true' : 'false',
-      title: ativo ? 'Mostrar todos os eixos' : `Destacar ${e.nome}`,
+      title: ativo ? 'Mostrar todas as linhas' : `Destacar ${e.nome}`,
       onclick: () => { ui.filtroEixo = ativo ? null : e.id; renderFiltros(); aplicarBusca(); },
     }, h('i', {}), e.sigla || e.nome);
   }));
@@ -403,8 +403,8 @@ function renderIndefinidos() {
   if (!lista.length) { caixa.replaceChildren(); return; }
   caixa.replaceChildren(
     h('div', { class: 'ind-cab' },
-      h('h2', { text: `Nomes com eixo indefinido (${lista.length})` }),
-      h('p', { text: 'Ainda não aparecem no mapa. Clique num nome para abrir a ficha e escolher o eixo.' })),
+      h('h2', { text: `Nomes com linha de atuação indefinida (${lista.length})` }),
+      h('p', { text: 'Ainda não aparecem no organograma. Clique num nome para abrir a ficha e escolher a linha de atuação.' })),
     h('ul', { class: 'ind-lista' }, ...lista.map((p) => {
       const sup = pessoaDe(p.superior_id);
       return h('li', {}, h('button', { type: 'button', class: 'ind-item', onclick: () => abrirPessoa(p.id) },
@@ -548,7 +548,7 @@ function renderFluxo() {
     refs.etapaInfo.replaceChildren(
       h('span', { class: 'ei-ico', html: icone('ciclo', 16) }),
       h('span', { class: 'ei-texto', text: etapas.length
-        ? 'Fluxo metodológico em volta da mandala: clique numa etapa do anel para ver a descrição e destacar os eixos dela.'
+        ? 'Fluxo metodológico em volta da mandala: clique numa etapa do anel para ver a descrição e destacar as linhas de atuação dela.'
         : 'Nenhuma etapa no fluxo ainda.' }));
     return;
   }
@@ -563,7 +563,7 @@ function renderFluxo() {
         const e = eixoDe(id);
         return e ? h('span', { class: 'chip-eixo', style: `--cor:${e.cor}` }, h('i', {}), e.sigla || e.nome) : null;
       }))),
-    h('button', { type: 'button', class: 'ei-fechar', 'aria-label': 'Mostrar todos os eixos', html: icone('fechar', 16), onclick: () => alternarEtapa(et.id) }));
+    h('button', { type: 'button', class: 'ei-fechar', 'aria-label': 'Mostrar todas as linhas', html: icone('fechar', 16), onclick: () => alternarEtapa(et.id) }));
 }
 
 /* ---------- mapa ---------- */
@@ -769,7 +769,7 @@ function renderMapa() {
   const sats = geo.satelites || [];
   const xMax = Math.max(lim, ...sats.map((x) => x.cx + x.ext + 40));
   const yLim = Math.max(rRotulo + 80, ...sats.map((x) => Math.abs(x.cy) + x.ext + 90));
-  const svg = s('svg', { viewBox: `${-lim} ${-yLim} ${lim + xMax} ${yLim * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Mapa de eixos, pessoas e conexões' });
+  const svg = s('svg', { viewBox: `${-lim} ${-yLim} ${lim + xMax} ${yLim * 2}`, class: 'svg-mapa', role: 'group', 'aria-label': 'Organograma: linhas de atuação, pessoas e conexões' });
   const vp = s('g', { class: 'vp' });
   const gSetores = s('g', { class: 'cam-setores' });
   const gHier = s('g', { class: 'cam-hier' });
@@ -793,7 +793,7 @@ function renderMapa() {
     const fim = { x: ux * fimR, y: uy * fimR };
     const f = (v) => v.toFixed(1);
     const lig = s('path', { d: `M${f(base.x)} ${f(base.y)}L${f(fim.x)} ${f(fim.y)}`, class: 'l-satelite', stroke: sat.e.cor, 'data-k': k });
-    lig.append(s('title', { text: `${sat.e.nome} ligado ao conjunto dos eixos` }));
+    lig.append(s('title', { text: `${sat.e.nome} ligada ao conjunto do organograma` }));
     gSetores.append(lig);
     const px = -uy;
     const py = ux;
@@ -855,7 +855,7 @@ function renderMapa() {
   gCentro.append(s('circle', { r: 84, class: 'hub' }));
   gCentro.append(s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: -4, text: String(dados.pessoas.length) }));
   gCentro.append(s('text', { class: 'txt-hub', 'text-anchor': 'middle', y: 20, text: 'pessoas' }));
-  gCentro.append(s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 40, text: `${dados.eixos.length} eixos` }));
+  gCentro.append(s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 40, text: `${dados.eixos.length} linhas` }));
 
   layout.forEach((v, k) => { if (v.tipo === 'eixo') gNos.append(noEixo(v, k)); });
   layout.forEach((v, k) => { if (v.tipo === 'pessoa') gNos.append(noPessoa(v, k, ponte.has(k))); });
@@ -877,7 +877,7 @@ function noEixo(v, k) {
   const e = v.item;
   const g = s('g', {
     class: 'no no-eixo', transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
-    'data-k': k, tabindex: '0', role: 'button', 'aria-label': `Eixo ${e.nome}: abrir detalhes`,
+    'data-k': k, tabindex: '0', role: 'button', 'aria-label': `Linha de atuação ${e.nome}: abrir detalhes`,
   });
   g.append(s('circle', { r: v.r + 7, class: 'halo', fill: tint(e.cor, 0.22) }));
   g.append(s('circle', { r: v.r, fill: e.cor, class: 'corpo' }));
@@ -894,7 +894,7 @@ function noPessoa(v, k, ehPonte) {
   const ref = p.papel === 'referencia';
   const g = s('g', {
     class: `no no-pessoa${ref ? ' ref' : ''}${ehPonte ? ' ponte' : ''}`, transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
-    'data-k': k, tabindex: '0', role: 'button', 'aria-label': `${p.nome}${ehPonte ? ', atua em outro eixo' : ''}: abrir ficha`,
+    'data-k': k, tabindex: '0', role: 'button', 'aria-label': `${p.nome}${ehPonte ? ', atua em outra linha' : ''}: abrir ficha`,
   });
   if (ehPonte) g.append(s('circle', { r: v.r + 4.5, class: 'anel-ponte' }));
   g.append(s('circle', {
@@ -933,7 +933,7 @@ function mostrarFicha(k, g) {
     partes = [
       h('div', { class: 'fr-cab' },
         h('span', { class: 'fr-av', style: `background:${item.cor};color:#fff`, html: icone(item.icone, 16, '#fff') }),
-        h('div', {}, h('strong', { text: item.nome }), h('small', { text: `Eixo · ${n} ${n === 1 ? 'pessoa' : 'pessoas'}` }))),
+        h('div', {}, h('strong', { text: item.nome }), h('small', { text: `Linha de atuação · ${n} ${n === 1 ? 'pessoa' : 'pessoas'}` }))),
       linha('Descritivo', resumir(item.descritivo, 150)),
       linha('Projetos', projetos.join(', ')),
     ];
@@ -1134,7 +1134,7 @@ function renderResultados() {
   const nP = res.filter((r) => r.tipo === 'pessoa').length;
   const nE = res.length - nP;
   const resumo = res.length
-    ? [nP ? `${nP} ${nP === 1 ? 'pessoa' : 'pessoas'}` : '', nE ? `${nE} ${nE === 1 ? 'eixo' : 'eixos'}` : ''].filter(Boolean).join(' · ')
+    ? [nP ? `${nP} ${nP === 1 ? 'pessoa' : 'pessoas'}` : '', nE ? `${nE} ${nE === 1 ? 'linha' : 'linhas'}` : ''].filter(Boolean).join(' · ')
     : 'Nada encontrado';
   const itens = res.slice(0, 40).map((r) => {
     const e = r.tipo === 'eixo' ? r.item : eixoDe(r.item.eixo_id);
@@ -1142,7 +1142,7 @@ function renderResultados() {
     const av = r.tipo === 'eixo'
       ? h('span', { class: 'res-av', style: `background:${cor}`, html: icone(r.item.icone || r.item.id, 14, '#fff') })
       : h('span', { class: 'res-av', style: `background:${tint(cor, 0.18)};color:${cor}`, text: iniciais(r.item.nome) });
-    const sub = r.tipo === 'eixo' ? 'Eixo' : (e ? e.nome : 'Sem eixo');
+    const sub = r.tipo === 'eixo' ? 'Linha de atuação' : (e ? e.nome : 'Linha indefinida');
     const detalhes = r.onde.filter((c) => c.rot !== 'Nome').slice(0, 2).map((c) =>
       h('span', { class: 'res-trecho' }, h('b', { text: `${c.rot}: ` }), ...trechoMarcado(c.txt, termos)));
     const titulo = r.noNome ? trechoMarcado(r.item.nome, termos, 80) : [r.item.nome];
@@ -1373,15 +1373,15 @@ function descendentes(id) {
 }
 
 function seletorAlvo(excluir) {
-  const sel = h('select', {}, h('option', { value: '' }, 'Escolha um eixo ou pessoa…'));
-  sel.append(h('optgroup', { label: 'Eixos' },
-    dados.eixos.filter((e) => chave('eixo', e.id) !== excluir).map((e) => h('option', { value: chave('eixo', e.id) }, `Eixo ${e.nome}`))));
+  const sel = h('select', {}, h('option', { value: '' }, 'Escolha uma linha de atuação ou pessoa…'));
+  sel.append(h('optgroup', { label: 'Linhas de atuação' },
+    dados.eixos.filter((e) => chave('eixo', e.id) !== excluir).map((e) => h('option', { value: chave('eixo', e.id) }, `${e.nome}`))));
   dados.eixos.forEach((e) => {
     const pessoas = dados.pessoas.filter((p) => p.eixo_id === e.id && chave('pessoa', p.id) !== excluir);
     if (pessoas.length) sel.append(h('optgroup', { label: `Pessoas · ${e.nome}` }, pessoas.map((p) => h('option', { value: chave('pessoa', p.id) }, p.nome))));
   });
   const soltas = dados.pessoas.filter((p) => !eixoDe(p.eixo_id) && chave('pessoa', p.id) !== excluir);
-  if (soltas.length) sel.append(h('optgroup', { label: 'Pessoas sem eixo' }, soltas.map((p) => h('option', { value: chave('pessoa', p.id) }, p.nome))));
+  if (soltas.length) sel.append(h('optgroup', { label: 'Pessoas sem linha definida' }, soltas.map((p) => h('option', { value: chave('pessoa', p.id) }, p.nome))));
   return sel;
 }
 
@@ -1466,14 +1466,14 @@ function abrirPessoa(id, preset = {}) {
   const nome = h('input', { type: 'text', value: p.nome || '', required: true, placeholder: 'Nome' });
   const selEixo = seletorEixo(p.eixo_id);
   const selPapel = h('select', {},
-    h('option', { value: 'referencia', selected: p.papel === 'referencia' }, 'Referência do eixo'),
+    h('option', { value: 'referencia', selected: p.papel === 'referencia' }, 'Referência da linha'),
     h('option', { value: 'equipe', selected: p.papel !== 'referencia' }, 'Equipe'));
   const selSuperior = h('select', {});
   const preencherSuperior = () => {
     const proibidos = descendentes(p.id);
     proibidos.add(p.id);
     const atual = selSuperior.value || p.superior_id || '';
-    selSuperior.replaceChildren(h('option', { value: '' }, '— ninguém (ligado direto ao eixo)'),
+    selSuperior.replaceChildren(h('option', { value: '' }, '— ninguém (ligado direto à linha)'),
       ...dados.pessoas.filter((x) => x.eixo_id === selEixo.value && !proibidos.has(x.id))
         .map((x) => h('option', { value: x.id, selected: x.id === atual }, x.nome)));
   };
@@ -1490,7 +1490,7 @@ function abrirPessoa(id, preset = {}) {
       h('h3', { text: 'Posição no organograma' }),
       h('div', { class: 'grade-2' },
         campo('Nome', nome),
-        campo('Eixo', selEixo),
+        campo('Linha de atuação', selEixo),
         campo('Responde a', selSuperior, 'Define o subnível no mapa'),
         campo('Papel', selPapel))),
     existente ? secaoConexoes('pessoa', p.id) : h('p', { class: 'sutil', text: 'Salve a pessoa para poder adicionar conexões.' }));
@@ -1554,14 +1554,14 @@ function arvoreEquipe(eixoId) {
       filhos.length ? ramo(filhos) : null);
   }));
   const raizes = membros.filter((p) => !p.superior_id || !ids.has(p.superior_id));
-  return membros.length ? ramo(raizes) : h('p', { class: 'vazio', text: 'Nenhuma pessoa neste eixo.' });
+  return membros.length ? ramo(raizes) : h('p', { class: 'vazio', text: 'Nenhuma pessoa nesta linha.' });
 }
 
 function abrirEixo(id) {
   const e = eixoDe(id);
   if (!e) return;
   const nome = h('input', { type: 'text', value: e.nome });
-  const descritivo = h('textarea', { rows: 5, placeholder: 'O que este eixo faz, objetivos e forma de atuação' });
+  const descritivo = h('textarea', { rows: 5, placeholder: 'O que esta linha faz, objetivos e forma de atuação' });
   descritivo.value = e.descritivo || '';
   const projetos = h('textarea', { rows: 4, placeholder: 'Um projeto por linha' });
   projetos.value = e.projetos || '';
@@ -1577,24 +1577,24 @@ function abrirEixo(id) {
       campo('Projetos', projetos, 'Um projeto por linha')),
     h('div', { class: 'secao' },
       h('div', { class: 'secao-cab' }, h('h3', { text: 'Equipe' }),
-        h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa neste eixo')),
+        h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa nesta linha')),
       arvoreEquipe(e.id)),
     h('div', { class: 'secao' },
       h('h3', { text: 'No fluxo metodológico' }),
       etapas.length ? h('div', { class: 'chips' }, etapas.map((f) => h('span', { class: 'chip neutro' }, `Etapa ${ordemEtapa(f)} · ${f.titulo}`)))
-        : h('p', { class: 'vazio', text: 'Este eixo ainda não está em nenhuma etapa.' })),
+        : h('p', { class: 'vazio', text: 'Esta linha ainda não está em nenhuma etapa.' })),
     secaoConexoes('eixo', e.id),
-    h('details', { class: 'secao mais' }, h('summary', {}, 'Renomear eixo'), campo('Nome do eixo', nome)));
+    h('details', { class: 'secao mais' }, h('summary', {}, 'Renomear linha'), campo('Nome da linha de atuação', nome)));
 
   const m = modal({
-    titulo: e.nome, subtitulo: 'Eixo', cor: e.cor, nomeIcone: e.icone, corpo, largo: true,
+    titulo: e.nome, subtitulo: 'Linha de atuação', cor: e.cor, nomeIcone: e.icone, corpo, largo: true,
     rodape: [
       h('span', { class: 'espaco' }),
       h('button', { type: 'button', class: 'btn', onclick: () => m.fechar() }, 'Fechar'),
       h('button', { type: 'button', class: 'btn btn-primario', onclick: async () => {
-        if (!nome.value.trim()) { aviso('Informe o nome do eixo.', 'erro'); return; }
-        if (await salvarEAtualizar(() => store.salvar('eixos', { ...e, nome: nome.value.trim(), descritivo: descritivo.value, projetos: projetos.value }), 'Eixo salvo')) m.fechar();
-      } }, 'Salvar eixo'),
+        if (!nome.value.trim()) { aviso('Informe o nome da linha de atuação.', 'erro'); return; }
+        if (await salvarEAtualizar(() => store.salvar('eixos', { ...e, nome: nome.value.trim(), descritivo: descritivo.value, projetos: projetos.value }), 'Linha de atuação salva')) m.fechar();
+      } }, 'Salvar'),
     ],
   });
 }
@@ -1614,19 +1614,19 @@ function abrirConexoes() {
     corpo.replaceChildren(
       h('div', { class: 'secao destaque' },
         h('h3', { text: 'Nova conexão' }),
-        h('p', { class: 'sutil', text: 'Ligue dois eixos, duas pessoas ou uma pessoa a um eixo.' }),
+        h('p', { class: 'sutil', text: 'Ligue duas linhas de atuação, duas pessoas ou uma pessoa a uma linha.' }),
         h('div', { class: 'con-nova tres' }, a, h('span', { class: 'con-seta', text: '↔' }), b),
         h('div', { class: 'con-nova' }, desc,
           h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: async () => { if (await criarConexao(a.value, b.value, desc.value)) desenhar(); } }, '+ Criar conexão'))),
       h('div', { class: 'secao' },
-        h('h3', { text: `Entre eixos (${entreEixos.length})` }),
+        h('h3', { text: `Entre linhas de atuação (${entreEixos.length})` }),
         entreEixos.length ? h('ul', { class: 'con-lista' }, entreEixos.map((c) => linhaConexao(c, null))) : h('p', { class: 'vazio', text: 'Nenhuma.' })),
       h('div', { class: 'secao' },
         h('h3', { text: `Envolvendo pessoas (${comPessoas.length})` }),
         comPessoas.length ? h('ul', { class: 'con-lista' }, comPessoas.map((c) => linhaConexao(c, null))) : h('p', { class: 'vazio', text: 'Nenhuma.' })));
   };
   desenhar();
-  modal({ titulo: 'Conexões', subtitulo: 'Entre eixos e entre pessoas', nomeIcone: 'link', corpo, largo: true });
+  modal({ titulo: 'Conexões', subtitulo: 'Entre linhas de atuação e entre pessoas', nomeIcone: 'link', corpo, largo: true });
 }
 
 /* ---------- edição do fluxo ---------- */
@@ -1642,7 +1642,7 @@ function abrirFluxo() {
       const desc = h('textarea', { rows: 2, placeholder: 'O que acontece nesta etapa', 'aria-label': `Descrição da etapa ${i + 1}` });
       desc.value = et.descricao || '';
       desc.addEventListener('input', () => { et.descricao = desc.value; });
-      const eixos = h('div', { class: 'chips seletor', role: 'group', 'aria-label': `Eixos da etapa ${i + 1}` }, dados.eixos.map((e) => {
+      const eixos = h('div', { class: 'chips seletor', role: 'group', 'aria-label': `Linhas de atuação da etapa ${i + 1}` }, dados.eixos.map((e) => {
         const cb = h('input', { type: 'checkbox', checked: et.eixo_ids.includes(e.id) });
         cb.addEventListener('change', () => {
           et.eixo_ids = cb.checked ? [...et.eixo_ids, e.id] : et.eixo_ids.filter((x) => x !== e.id);
@@ -1664,7 +1664,7 @@ function abrirFluxo() {
   };
   desenhar();
   const corpo = h('div', { class: 'ficha' },
-    h('p', { class: 'sutil', text: 'Defina a ordem das etapas e quais eixos atuam em cada uma. O fluxo aparece acima do mapa, separado das conexões.' }),
+    h('p', { class: 'sutil', text: 'Defina a ordem das etapas e quais linhas de atuação atuam em cada uma. O fluxo aparece em volta da mandala, separado das conexões.' }),
     lista,
     h('button', { type: 'button', class: 'btn', onclick: () => { etapas.push({ id: uid('f'), titulo: '', descricao: '', eixo_ids: [] }); desenhar(); lista.lastElementChild.querySelector('input').focus(); } }, '+ Adicionar etapa'));
   const m = modal({
