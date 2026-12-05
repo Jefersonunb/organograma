@@ -592,7 +592,16 @@ function calcularLayout() {
     const ids = new Set(membros.map((p) => p.id));
     const ordenar = (l) => l.sort((x, y) => (x.papel === 'referencia' ? -1 : 0) - (y.papel === 'referencia' ? -1 : 0) || x.nome.localeCompare(y.nome, 'pt-BR'));
     const filhosDe = (id) => ordenar(membros.filter((p) => p.superior_id === id && p.id !== id));
-    const raizes = ordenar(membros.filter((p) => !p.superior_id || !ids.has(p.superior_id) || p.superior_id === p.id));
+    // quem responde a alguém de outra linha: esse chefe aparece também aqui (nó tracejado),
+    // com a equipe ligada a ele; o lugar principal dele continua na linha de origem
+    const externos = new Map();
+    membros.forEach((p) => {
+      const sup = p.superior_id && p.superior_id !== p.id && !ids.has(p.superior_id) ? pessoaDe(p.superior_id) : null;
+      if (sup) externos.set(sup.id, sup);
+    });
+    membros.push(...externos.values());
+    const kp = (p) => (externos.has(p.id) ? `p:${p.id}#${e.id}` : chave('pessoa', p.id));
+    const raizes = ordenar(membros.filter((p) => externos.has(p.id) || !p.superior_id || !ids.has(p.superior_id) && !externos.has(p.superior_id) || p.superior_id === p.id));
     const visitados = new Set();
     const limInf = a - util / 2;
     const limSup = a + util / 2;
@@ -650,7 +659,8 @@ function calcularLayout() {
           const ang = c0 + desloc + st * (i - (linha.length - 1) / 2);
           const temFilhos = temF(p);
           cfg.onRaio(r);
-          destino.set(chave('pessoa', p.id), {
+          destino.set(kp(p), {
+            fantasma: externos.has(p.id) ? chave('pessoa', p.id) : null,
             ...pc(r, ang), a: ang, tipo: 'pessoa', item: p, pai, nivel,
             r: p.papel === 'referencia' ? 24 : temFilhos ? 17 : 12, cor: e.cor, temFilhos,
           });
@@ -661,13 +671,13 @@ function calcularLayout() {
       const pais = [];
       linhas.forEach((linha, j) => linha.forEach((p) => {
         const filhos = filhosDe(p.id).filter((f) => !visitados.has(f.id));
-        if (filhos.length) pais.push({ p, filhos, v: destino.get(chave('pessoa', p.id)), r: rb + j * DIST_FILEIRA });
+        if (filhos.length) pais.push({ p, filhos, v: destino.get(kp(p)), r: rb + j * DIST_FILEIRA });
       }));
       if (!pais.length) return;
       const raioFilhos = Math.max(RAIOS[Math.min(nv + 1, RAIOS.length - 1)], ...pais.map((x) => x.r + proxGap));
       if (pais.length === 1) {
         const { p, filhos, v } = pais[0];
-        colocar(filhos, v.a, nivel + 1, chave('pessoa', p.id), Math.sign(Math.round((v.a - a) * 10)), raioFilhos);
+        colocar(filhos, v.a, nivel + 1, kp(p), Math.sign(Math.round((v.a - a) * 10)), raioFilhos);
         return;
       }
       pais.sort((x, y) => x.v.a - y.v.a);
@@ -679,7 +689,7 @@ function calcularLayout() {
       let pos2 = c2 - meia2;
       pais.forEach((x) => {
         const centroGrupo = pos2 + st2 * (x.filhos.length - 1) / 2;
-        colocar(x.filhos, centroGrupo, nivel + 1, chave('pessoa', x.p.id), 0, raioFilhos, st2);
+        colocar(x.filhos, centroGrupo, nivel + 1, kp(x.p), 0, raioFilhos, st2);
         pos2 += st2 * (x.filhos.length + 1);
       });
     };
@@ -836,7 +846,7 @@ function renderMapa() {
   layout.forEach((v, k) => {
     if (v.tipo !== 'pessoa' || !v.pai || !layout.has(v.pai)) return;
     const pai = layout.get(v.pai);
-    gHier.append(s('line', { ...segmento(pai, v, pai.r, v.r), class: 'l-hier', stroke: v.cor, 'data-k': `${v.pai} ${k}` }));
+    gHier.append(s('line', { ...segmento(pai, v, pai.r, v.r), class: 'l-hier', stroke: v.cor, 'data-k': `${pai.fantasma || v.pai} ${k}` }));
   });
 
   // conexões
@@ -865,7 +875,7 @@ function renderMapa() {
   gCentro.append(s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 40, text: `${dados.eixos.length} linhas` }));
 
   layout.forEach((v, k) => { if (v.tipo === 'eixo') gNos.append(noEixo(v, k)); });
-  layout.forEach((v, k) => { if (v.tipo === 'pessoa') gNos.append(noPessoa(v, k, ponte.has(k))); });
+  layout.forEach((v, k) => { if (v.tipo === 'pessoa') gNos.append(noPessoa(v, v.fantasma || k, ponte.has(v.fantasma || k))); });
 
   const defs = s('defs');
   const gAnel = desenharAnel(defs);
@@ -900,7 +910,7 @@ function noPessoa(v, k, ehPonte) {
   const p = v.item;
   const ref = p.papel === 'referencia';
   const g = s('g', {
-    class: `no no-pessoa${ref ? ' ref' : ''}${ehPonte ? ' ponte' : ''}`, transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
+    class: `no no-pessoa${ref ? ' ref' : ''}${ehPonte ? ' ponte' : ''}${v.fantasma ? ' fantasma' : ''}`, transform: `translate(${v.x.toFixed(1)} ${v.y.toFixed(1)})`,
     'data-k': k, tabindex: '0', role: 'button', 'aria-label': `${p.nome}${ehPonte ? ', atua em outra linha' : ''}: abrir ficha`,
   });
   if (ehPonte) g.append(s('circle', { r: v.r + 4.5, class: 'anel-ponte' }));
