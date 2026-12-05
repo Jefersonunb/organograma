@@ -236,8 +236,8 @@ function montarEstrutura() {
   const busca = h('input', {
     type: 'search', class: 'busca',
     placeholder: 'Buscar nome, formação, competência…',
-    'aria-label': 'Buscar por nome, formação, habilidades, linha de atuação, descritivo ou projeto',
-    title: 'Procura em nomes, formação, habilidades e atuação CTIS das pessoas e no nome, descritivo e projetos das linhas de atuação. Várias palavras: mostra quem tem todas.',
+    'aria-label': 'Buscar por nome, formação, habilidades, linha de atuação, descritivo ou produto',
+    title: 'Procura em nomes, formação, habilidades e atuação CTIS das pessoas e no nome, descritivo e produtos das linhas de atuação. Várias palavras: mostra quem tem todas.',
     oninput: (ev) => { ui.busca = ev.target.value; aplicarBusca(); renderResultados(); },
     onfocus: () => renderResultados(),
     onblur: () => { setTimeout(() => { if (refs.resultados) refs.resultados.hidden = true; }, 150); },
@@ -955,7 +955,7 @@ function mostrarFicha(k, g) {
         h('span', { class: 'fr-av', style: `background:${item.cor};color:#fff`, html: icone(item.icone, 16, '#fff') }),
         h('div', {}, h('strong', { text: item.nome }), h('small', { text: `Linha de atuação · ${n} ${n === 1 ? 'pessoa' : 'pessoas'}` }))),
       linha('Descritivo', resumir(item.descritivo, 150)),
-      linha('Projetos', projetos.join(', ')),
+      linha('Produtos', projetos.join(', ')),
     ];
   } else {
     const e = eixoDe(item.eixo_id);
@@ -1061,7 +1061,7 @@ function camposEixo(e) {
   return [
     { rot: 'Nome', txt: e.sigla && normalizar(e.sigla) !== normalizar(e.nome) ? `${e.nome || ''} (${e.sigla})` : (e.nome || '') },
     { rot: 'Descritivo', txt: e.descritivo || '' },
-    { rot: 'Projetos', txt: (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean).join(' · ') },
+    { rot: 'Produtos', txt: (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean).join(' · ') },
   ];
 }
 
@@ -1189,7 +1189,7 @@ function renderResultados() {
   const extra = res.length > 40 ? h('div', { class: 'res-mais', text: `+ ${res.length - 40} resultados. Refine a busca para ver menos.` }) : null;
   caixa.replaceChildren(
     h('div', { class: 'res-cab' }, h('strong', { text: resumo }),
-      h('small', { text: res.length ? 'Destacados no mapa · clique para abrir' : 'Busca em nomes, formação, experiência, descritivos e projetos' })),
+      h('small', { text: res.length ? 'Destacados no mapa · clique para abrir' : 'Busca em nomes, formação, habilidades, descritivos e produtos' })),
     ...itens, extra || '');
   caixa.hidden = false;
 }
@@ -1584,7 +1584,7 @@ function abrirEixo(id) {
   const nome = h('input', { type: 'text', value: e.nome });
   const descritivo = h('textarea', { rows: 5, placeholder: 'O que esta linha faz, objetivos e forma de atuação' });
   descritivo.value = e.descritivo || '';
-  const projetos = h('textarea', { rows: 4, placeholder: 'Um projeto por linha' });
+  const projetos = h('textarea', { rows: 4, placeholder: 'Um produto por linha' });
   projetos.value = e.projetos || '';
   const etapas = dados.fluxo_etapas.filter((f) => f.eixo_ids.includes(e.id));
   const ordemEtapa = (f) => dados.fluxo_etapas.indexOf(f) + 1;
@@ -1595,7 +1595,7 @@ function abrirEixo(id) {
       h('h3', { text: 'Informações' }),
       campo('Descritivo', descritivo),
       listaProjetos.length ? h('div', { class: 'chips' }, listaProjetos.map((t) => h('span', { class: 'chip', style: `--cor:${e.cor}` }, t))) : null,
-      campo('Projetos', projetos, 'Um projeto por linha')),
+      campo('Produtos', projetos, 'Um produto por linha')),
     h('div', { class: 'secao' },
       h('div', { class: 'secao-cab' }, h('h3', { text: 'Equipe' }),
         h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa nesta linha')),
