@@ -867,9 +867,8 @@ function renderMapa() {
     gNos.append(g,
       s('text', { class: 'txt-hub-nome', 'text-anchor': 'middle', y: -18, text: coord.nome }),
       s('line', { x1: -40, x2: 40, y1: -6, y2: -6, class: 'hub-divisor' }),
-      s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: 36, text: String(dados.pessoas.length) }),
-      s('text', { class: 'txt-hub', 'text-anchor': 'middle', y: 57, text: 'pessoas' }),
-      s('text', { class: 'txt-hub sutil', 'text-anchor': 'middle', y: 75, text: `em ${dados.eixos.length} linhas de atuação` }));
+      s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: 40, text: String(dados.pessoas.length) }),
+      s('text', { class: 'txt-hub', 'text-anchor': 'middle', y: 62, text: 'pessoas' }));
   } else {
     gCentro.append(s('circle', { r: 100, class: 'hub' }));
     gCentro.append(s('text', { class: 'txt-hub-num', 'text-anchor': 'middle', y: -4, text: String(dados.pessoas.length) }));
