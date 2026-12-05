@@ -371,11 +371,11 @@ function montarLegenda() {
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="9" fill="#3B5BA9"/>'), h('span', { text: 'Linha de atuação' })),
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8" fill="#E3E8F4" stroke="#3B5BA9" stroke-width="2.5"/>'), h('span', { text: 'Referência' })),
     h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="5.5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Equipe' })),
-    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8.5" fill="none" stroke="#D9632B" stroke-width="2.5"/><circle cx="17" cy="10" r="5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Atua em outra linha' })),
+    h('div', { class: 'leg-item' }, amostra('<circle cx="17" cy="10" r="8.5" fill="none" stroke="#E3A600" stroke-width="2.5"/><circle cx="17" cy="10" r="5" fill="#fff" stroke="#3B5BA9" stroke-width="2"/>'), h('span', { text: 'Atua em outra linha' })),
     h('div', { class: 'leg-sep' }),
     toggle('hier', 'Subníveis', amostra('<path d="M2 10 H32" stroke="#3B5BA9" stroke-width="1.6" opacity=".7"/>')),
     toggle('eixos', 'Linhas que trabalham juntas', amostra('<path d="M3 10 H31" stroke="#8792A6" stroke-width="7" stroke-linecap="round" opacity=".5"/>')),
-    toggle('pessoas', 'Pessoa ligada a outra linha', amostra('<path d="M2 10 H32" stroke="#D9632B" stroke-width="2" stroke-dasharray="6 5"/>')));
+    toggle('pessoas', 'Pessoa ligada a outra linha', amostra('<path d="M2 10 H32" stroke="#E3A600" stroke-width="2.6" stroke-dasharray="6 5"/>')));
 }
 
 function renderFiltros() {

@@ -7,6 +7,7 @@
   --fundo: #F4F6F9;
   --cartao: #FFFFFF;
   --laranja: #D9632B;
+  --ponte: #E3A600; /* dourado: não coincide com nenhuma cor de linha de atuação */
   --raio: 14px;
   --sombra: 0 10px 30px rgba(20, 30, 50, 0.10);
   --sombra-forte: 0 24px 60px rgba(20, 30, 50, 0.28);
@@ -190,10 +191,10 @@ body.com-tela-cheia { overflow: hidden; }
 
 .l-hier { stroke-width: 1.6; opacity: .55; }
 .l-eixo { fill: none; stroke-width: 10; opacity: .3; stroke-linecap: round; }
-.l-pes { fill: none; stroke: var(--laranja); stroke-width: 2; stroke-dasharray: 7 6; opacity: .8; stroke-linecap: round; }
+.l-pes { fill: none; stroke: var(--ponte); stroke-width: 2.6; stroke-dasharray: 7 6; opacity: .95; stroke-linecap: round; }
 .l-hier-amostra { stroke: #3B5BA9; stroke-width: 1.6; opacity: .7; }
 .l-eixo-amostra { stroke: #8792A6; stroke-width: 3.5; opacity: .6; stroke-linecap: round; }
-.l-pes-amostra { stroke: var(--laranja); stroke-width: 2; stroke-dasharray: 7 6; }
+.l-pes-amostra { stroke: var(--ponte); stroke-width: 2.6; stroke-dasharray: 7 6; }
 
 .no { cursor: pointer; outline: none; }
 .no .corpo { transition: transform .15s ease; }
@@ -210,7 +211,7 @@ body.com-tela-cheia { overflow: hidden; }
 .txt-hub.sutil { font-size: 13px; font-weight: 500; fill: var(--sutil); }
 .txt-hub-nome { font-size: 17px; font-weight: 700; fill: var(--azul); }
 .txt-ini-centro { font-size: 20px; font-weight: 700; fill: #1E3A8A; pointer-events: none; }
-.anel-ponte { fill: none; stroke: var(--laranja); stroke-width: 2.5; }
+.anel-ponte { fill: none; stroke: var(--ponte); stroke-width: 2.5; }
 .svg-mapa .txt-nome.membro { opacity: 0; transition: opacity .2s; }
 .svg-mapa.perto .txt-nome.membro,
 .svg-mapa.com-destaque .no.aceso .txt-nome.membro,
