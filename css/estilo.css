@@ -227,6 +227,7 @@ body.com-tela-cheia { overflow: hidden; }
 .setor { fill-opacity: .08; stroke-opacity: .28; stroke-width: 1; transition: opacity .15s; }
 .txt-setor { font-size: 24px; font-weight: 700; letter-spacing: -.01em; pointer-events: none; }
 .txt-setor-info { font-size: 16px; font-weight: 600; fill: var(--tinta); pointer-events: none; }
+.txt-setor-info.pct { font-weight: 700; fill: #2C3A52; }
 .hub { fill: #fff; stroke: #D5DAE3; stroke-width: 1.5; }
 .txt-hub-num { font-size: 54px; font-weight: 800; fill: var(--azul); letter-spacing: -1px; }
 .txt-hub { font-size: 15px; font-weight: 600; fill: var(--tinta); }

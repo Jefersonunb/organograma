@@ -475,6 +475,13 @@ function eixosSatelites() {
     .sort((a, b) => (a.ordem || 0) - (b.ordem || 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
 }
 
+// Percentual de uma equipe em relação ao total de pessoas (o mesmo número do centro da mandala).
+const fmtPct = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+function percentualDoTotal(n) {
+  const total = dados.pessoas.length;
+  return `${fmtPct.format(total ? (n / total) * 100 : 0)}% do total`;
+}
+
 function pessoasIndefinidas() {
   return dados.pessoas.filter((p) => !eixoDe(p.eixo_id))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
@@ -836,9 +843,10 @@ function renderMapa() {
     gSetores.append(s('circle', { cx: sat.cx.toFixed(1), cy: sat.cy.toFixed(1), r: sat.ext, class: 'setor setor-satelite', fill: sat.e.cor, stroke: sat.e.cor, 'data-k': k }));
     const membros = dados.pessoas.filter((pp) => pp.eixo_id === sat.e.id).length;
     // satélite de cima: nome acima do disco; de baixo: nome abaixo (não invade a vizinha)
-    const yTopo = sat.cy > 0 ? sat.cy + sat.ext + 40 : sat.cy - sat.ext - 46;
+    const yTopo = sat.cy > 0 ? sat.cy + sat.ext + 40 : sat.cy - sat.ext - 66;
     gSetores.append(s('text', { class: 'txt-setor', x: sat.cx.toFixed(1), y: yTopo.toFixed(1), 'text-anchor': 'middle', fill: sat.e.cor, 'data-k': k, text: sat.e.sigla || sat.e.nome }));
     gSetores.append(s('text', { class: 'txt-setor-info', x: sat.cx.toFixed(1), y: (yTopo + 23).toFixed(1), 'text-anchor': 'middle', 'data-k': k, text: `${membros} ${membros === 1 ? 'membro' : 'membros'}` }));
+    gSetores.append(s('text', { class: 'txt-setor-info pct', x: sat.cx.toFixed(1), y: (yTopo + 44).toFixed(1), 'text-anchor': 'middle', 'data-k': k, text: percentualDoTotal(membros) }));
   });
 
   layout.forEach((v, k) => {
@@ -850,11 +858,12 @@ function renderMapa() {
     const p = polar(rRotulo, v.a);
     const ancora = cos > 0.3 ? 'start' : cos < -0.3 ? 'end' : 'middle';
     // nome do eixo e, logo abaixo, o número de membros
-    const yNome = p.y + (sen > 0.3 ? 20 : sen < -0.3 ? -20 : -4);
+    const yNome = p.y + (sen > 0.3 ? 20 : sen < -0.3 ? -40 : -14);
     const x = p.x.toFixed(1);
     const membros = dados.pessoas.filter((pp) => pp.eixo_id === v.item.id).length;
     gSetores.append(s('text', { class: 'txt-setor', x, y: yNome.toFixed(1), 'text-anchor': ancora, fill: v.item.cor, 'data-k': k, text: v.item.sigla || v.item.nome }));
     gSetores.append(s('text', { class: 'txt-setor-info', x, y: (yNome + 23).toFixed(1), 'text-anchor': ancora, 'data-k': k, text: `${membros} ${membros === 1 ? 'membro' : 'membros'}` }));
+    gSetores.append(s('text', { class: 'txt-setor-info pct', x, y: (yNome + 44).toFixed(1), 'text-anchor': ancora, 'data-k': k, text: percentualDoTotal(membros) }));
   });
 
   // subníveis (hierarquia)
