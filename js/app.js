@@ -210,6 +210,237 @@ async function salvarEAtualizar(fn, msg = 'Salvo') {
   } catch (e) { erro(e); return false; }
 }
 
+
+/* ---------- rotas: mapa (#/) e página de cada linha (#/linha/<id>) ---------- */
+
+function rotaAtual() {
+  const m = /^#\/linha\/([^/?#]+)/.exec(location.hash || '');
+  return m ? { pagina: 'linha', id: decodeURIComponent(m[1]) } : { pagina: 'mapa' };
+}
+
+function irParaLinha(id) {
+  location.hash = `#/linha/${encodeURIComponent(id)}`;
+}
+
+function voltarAoMapa() {
+  if (history.length > 1 && /^#\/linha\//.test(location.hash) && ui.veioDoMapa) history.back();
+  else location.hash = '#/';
+}
+
+function renderRota() {
+  const r = rotaAtual();
+  fecharModais();
+  if (r.pagina === 'linha') {
+    ui.veioDoMapa = ui.pagina === 'mapa';
+    ui.pagina = 'linha';
+    ui.linhaId = r.id;
+    refs.mapa = null;
+    renderPaginaLinha();
+    window.scrollTo(0, 0);
+    return;
+  }
+  const vinhaDaLinha = ui.pagina === 'linha';
+  ui.pagina = 'mapa';
+  montarEstrutura();
+  renderTudo();
+  if (vinhaDaLinha) window.scrollTo(0, 0);
+}
+
+/* ---------- página da linha de atuação ---------- */
+
+function escurecer(hex, f) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex || '');
+  if (!m) return '#1E3A8A';
+  const n = parseInt(m[1], 16);
+  const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => Math.max(0, Math.min(255, Math.round(v * f))));
+  return `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+function cartao(titulo, { icone: ic, acoes = [], classe = '' } = {}, ...corpo) {
+  return h('section', { class: `cartao-linha ${classe}` },
+    h('div', { class: 'cartao-cab' },
+      h('h2', {}, ic ? h('span', { class: 'ico', html: icone(ic, 18) }) : null, titulo),
+      acoes.length ? h('div', { class: 'cartao-acoes' }, ...acoes) : null),
+    ...corpo);
+}
+
+function emConstrucao(texto) {
+  return h('div', { class: 'em-construcao' },
+    h('span', { class: 'selo-construcao', text: 'Em construção' }),
+    h('p', { text: texto }));
+}
+
+function renderPaginaLinha() {
+  const e = eixoDe(ui.linhaId);
+  const rodape = h('footer', { class: 'rodape' },
+    h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }));
+  if (!e) {
+    $app.replaceChildren(
+      h('div', { class: 'pagina-vazia' },
+        h('h1', { text: 'Linha de atuação não encontrada' }),
+        h('p', { class: 'sutil', text: 'Ela pode ter sido renomeada ou removida.' }),
+        h('a', { class: 'btn', href: '#/' }, '← Voltar ao organograma')),
+      rodape);
+    return;
+  }
+  document.title = `${e.nome} · PICAPS`;
+  const membros = dados.pessoas.filter((p) => p.eixo_id === e.id);
+  const ids = new Set(membros.map((p) => p.id));
+  const total = dados.pessoas.length;
+  const etapas = dados.fluxo_etapas.filter((f) => f.eixo_ids.includes(e.id));
+  const ke = chave('eixo', e.id);
+  const conexoes = dados.conexoes.filter((c) => {
+    const ka = chave(c.origem_tipo, c.origem_id);
+    const kb = chave(c.destino_tipo, c.destino_id);
+    const toca = (k) => k === ke || (k.startsWith('p:') && ids.has(k.slice(2)));
+    return toca(ka) || toca(kb);
+  });
+  const linhasConectadas = new Map();
+  const pontes = [];
+  conexoes.forEach((c) => {
+    const ka = chave(c.origem_tipo, c.origem_id);
+    const kb = chave(c.destino_tipo, c.destino_id);
+    [[ka, kb], [kb, ka]].forEach(([de, para]) => {
+      const deDentro = de === ke || (de.startsWith('p:') && ids.has(de.slice(2)));
+      if (!deDentro) return;
+      const alvoEixo = para.startsWith('e:') ? eixoDe(para.slice(2)) : eixoDe((pessoaDe(para.slice(2)) || {}).eixo_id);
+      if (alvoEixo && alvoEixo.id !== e.id) linhasConectadas.set(alvoEixo.id, alvoEixo);
+      if (de.startsWith('p:') || para.startsWith('p:')) pontes.push({ c, de, para });
+    });
+  });
+  // gente de outras linhas que atua aqui (conexão pessoa → esta linha)
+  const deFora = dados.conexoes
+    .filter((c) => (c.destino_tipo === 'eixo' && c.destino_id === e.id && c.origem_tipo === 'pessoa') || (c.origem_tipo === 'eixo' && c.origem_id === e.id && c.destino_tipo === 'pessoa'))
+    .map((c) => ({ p: pessoaDe(c.origem_tipo === 'pessoa' ? c.origem_id : c.destino_id), c }))
+    .filter((x) => x.p && x.p.eixo_id !== e.id);
+
+  const filhosDe = (id) => membros.filter((p) => p.superior_id === id && p.id !== id);
+  const ordenar = (l) => l.slice().sort((a, b) => (ehLider(a) ? -1 : 0) - (ehLider(b) ? -1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const raizes = ordenar(membros.filter((p) => !p.superior_id || !ids.has(p.superior_id) || p.superior_id === p.id));
+  const referencias = membros.filter(ehLider);
+  const subequipes = membros.filter((p) => filhosDe(p.id).length > 0);
+  const produtos = (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const pct = `${fmtPct.format(total ? (membros.length / total) * 100 : 0)}%`;
+
+  // ---- topo da página
+  const corEsc = escurecer(e.cor, 0.55);
+  const topo = h('header', { class: 'topo topo-linha' },
+    h('div', { class: 'hero', style: `background: linear-gradient(100deg, ${corEsc} 0%, ${escurecer(e.cor, 0.8)} 45%, ${e.cor} 100%)` },
+      h('div', { class: 'hero-deco', 'aria-hidden': 'true', html: decoracaoHero() }),
+      h('a', { class: 'hero-logo', href: '#/', title: 'Voltar ao organograma' },
+        h('img', { src: 'assets/logo-picaps.png', alt: 'PICAPS — voltar ao organograma', class: 'logo' })),
+      h('div', { class: 'hero-textos' },
+        h('button', { type: 'button', class: 'migalha', onclick: voltarAoMapa }, h('span', { html: icone('seta', 14) }), 'Organograma'),
+        h('h1', { text: e.nome }),
+        h('p', { text: etapas.length
+          ? `Linha de atuação · ${etapas.map((f) => `Etapa ${dados.fluxo_etapas.indexOf(f) + 1}: ${f.titulo}`).join(' · ')}`
+          : 'Linha de atuação independente (fora do fluxo metodológico)' }))),
+    h('div', { class: 'acoes' },
+      botaoIcone('mais', 'Pessoa nesta linha', () => abrirPessoa(null, { eixo_id: e.id })),
+      botaoIcone('fluxo', 'Editar informações', () => abrirEixo(e.id)),
+      botaoIcone('centro', 'Ver no mapa', voltarAoMapa)));
+
+  // ---- visão geral
+  const kpi = (valor, rot) => h('div', { class: 'kpi' }, h('strong', { text: String(valor) }), h('span', { text: rot }));
+  const visao = cartao('Visão geral', { icone: 'centro' },
+    h('div', { class: 'kpis' },
+      kpi(membros.length, membros.length === 1 ? 'membro' : 'membros'),
+      kpi(pct, 'do total da equipe'),
+      kpi(subequipes.length, subequipes.length === 1 ? 'subequipe' : 'subequipes'),
+      kpi(linhasConectadas.size, linhasConectadas.size === 1 ? 'linha conectada' : 'linhas conectadas')),
+    h('dl', { class: 'resumo-linha' },
+      h('dt', { text: referencias.length > 1 ? 'Referências' : 'Referência' }),
+      h('dd', {}, referencias.length ? h('span', {}, ...referencias.map((r, i) => [i ? ', ' : '', h('button', { type: 'button', class: 'link', onclick: () => abrirPessoa(r.id) }, r.nome)]).flat()) : h('span', { class: 'sutil', text: 'Não definida' })),
+      h('dt', { text: 'Fluxo metodológico' }),
+      h('dd', {}, etapas.length ? h('span', { class: 'chips' }, ...etapas.map((f) => h('span', { class: 'chip-etapa', text: `${dados.fluxo_etapas.indexOf(f) + 1}. ${f.titulo}` }))) : h('span', { class: 'sutil', text: 'Fora do fluxo (mandala independente)' }))));
+
+  const sobre = cartao('Sobre a linha', { icone: 'link', acoes: [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirEixo(e.id) }, 'Editar')] },
+    e.descritivo ? h('div', { class: 'texto-longo' }, ...e.descritivo.split('\n').filter((x) => x.trim()).map((x) => h('p', { text: x })))
+      : h('p', { class: 'vazio', text: 'Ainda sem descritivo. Clique em Editar para descrever objetivos e forma de atuação.' }));
+
+  // ---- equipe (gestão)
+  const filtroEquipe = h('input', { type: 'search', class: 'busca-equipe', placeholder: 'Filtrar equipe por nome, formação ou habilidade', 'aria-label': 'Filtrar equipe' });
+  const cartaoPessoa = (p, nivel) => {
+    const sup = pessoaDe(p.superior_id);
+    const det = [
+      p.formacao ? h('div', { class: 'det' }, h('b', { text: 'Formação: ' }), p.formacao) : null,
+      p.experiencia ? h('div', { class: 'det' }, h('b', { text: 'Habilidades: ' }), p.experiencia) : null,
+      p.atuacao_ctis ? h('div', { class: 'det' }, h('b', { text: 'Atuação CTIS: ' }), p.atuacao_ctis) : null,
+    ].filter(Boolean);
+    const n = filhosDe(p.id).length;
+    return h('li', { class: `membro nivel-${Math.min(nivel, 3)}`, 'data-busca': normalizar([p.nome, p.formacao, p.experiencia, p.atuacao_ctis].join(' ')) },
+      h('div', { class: 'membro-linha' },
+        h('span', { class: `av${ehLider(p) ? ' lider' : ''}`, style: `--cor:${e.cor}`, text: iniciais(p.nome) }),
+        h('div', { class: 'membro-txt' },
+          h('div', { class: 'membro-nome' }, h('strong', { text: p.nome }),
+            h('span', { class: `papel${ehLider(p) ? ' lider' : ''}`, text: rotuloPapel(p) }),
+            n ? h('span', { class: 'papel sub', text: `coordena ${n}` }) : null),
+          h('small', { class: 'sutil', text: sup && !ids.has(sup.id) ? `Responde a ${sup.nome} (${(eixoDe(sup.eixo_id) || {}).nome || 'outra linha'})` : sup ? `Responde a ${sup.nome}` : 'Ligado direto à linha' }),
+          det.length ? h('div', { class: 'membro-det' }, ...det) : h('div', { class: 'membro-det vazio', text: 'Perfil a completar (formação, habilidades, atuação CTIS).' })),
+        h('div', { class: 'membro-acoes' },
+          h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(p.id), title: `Editar ficha de ${p.nome}` }, 'Editar'),
+          h('button', { type: 'button', class: 'btn btn-peq btn-fantasma', onclick: () => abrirPessoa(null, { eixo_id: e.id, superior_id: p.id }), title: `Adicionar pessoa que responde a ${p.nome}` }, '+ abaixo'))));
+  };
+  const itens = [];
+  const visitados = new Set();
+  const descer = (p, nivel) => {
+    if (visitados.has(p.id)) return;
+    visitados.add(p.id);
+    itens.push(cartaoPessoa(p, nivel));
+    ordenar(filhosDe(p.id)).forEach((f) => descer(f, nivel + 1));
+  };
+  raizes.forEach((r) => descer(r, 0));
+  membros.forEach((p) => descer(p, 0));
+  const lista = h('ul', { class: 'lista-equipe' }, ...itens);
+  const semResultado = h('p', { class: 'vazio', hidden: true, text: 'Ninguém da equipe corresponde ao filtro.' });
+  filtroEquipe.addEventListener('input', () => {
+    const termos = normalizar(filtroEquipe.value).split(/\s+/).filter(Boolean);
+    let vis = 0;
+    lista.querySelectorAll('.membro').forEach((li) => {
+      const ok = termos.every((t) => li.dataset.busca.includes(t));
+      li.hidden = !ok; if (ok) vis++;
+    });
+    semResultado.hidden = vis > 0;
+  });
+  const completos = membros.filter((p) => p.formacao || p.experiencia || p.atuacao_ctis).length;
+  const equipe = cartao(`Equipe (${membros.length})`, { icone: 'usuarios', classe: 'cartao-equipe', acoes: [h('button', { type: 'button', class: 'btn btn-peq btn-primario', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa')] },
+    h('div', { class: 'gestao-barra' },
+      filtroEquipe,
+      h('span', { class: 'perfis', title: 'Pessoas com formação, habilidades ou atuação CTIS preenchidas' },
+        h('i', { class: 'barra-perfis' }, h('i', { style: `width:${membros.length ? Math.round((completos / membros.length) * 100) : 0}%;background:${e.cor}` })),
+        `${completos} de ${membros.length} perfis preenchidos`)),
+    membros.length ? lista : h('p', { class: 'vazio', text: 'Nenhuma pessoa nesta linha ainda.' }),
+    semResultado,
+    deFora.length ? h('div', { class: 'de-fora' },
+      h('h3', { text: 'Também atuam nesta linha' }),
+      h('ul', {}, ...deFora.map(({ p, c }) => h('li', {},
+        h('button', { type: 'button', class: 'link', onclick: () => abrirPessoa(p.id) }, p.nome),
+        h('span', { class: 'sutil', text: ` · ${(eixoDe(p.eixo_id) || {}).nome || 'sem linha'}${c.descricao ? ' — ' + c.descricao : ''}` }))))) : null);
+
+  // ---- produtos
+  const cartaoProdutos = cartao(`Produtos (${produtos.length})`, { icone: 'link', acoes: [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirEixo(e.id) }, 'Editar')] },
+    produtos.length ? h('ul', { class: 'lista-produtos' }, ...produtos.map((x) => h('li', { text: x })))
+      : h('p', { class: 'vazio', text: 'Nenhum produto cadastrado. Clique em Editar para incluir (um por linha).' }));
+
+  // ---- seções a construir
+  const projetos = cartao('Projetos', { icone: 'fluxo' }, emConstrucao('Projetos da linha, com responsáveis, situação e equipe envolvida.'));
+  const prazos = cartao('Prazos', { icone: 'ciclo' }, emConstrucao('Marcos e entregas com datas, para acompanhar o que vence a seguir.'));
+  const arquivos = cartao('Arquivos', { icone: 'subir' }, emConstrucao('Documentos, relatórios e materiais da linha, reunidos num só lugar.'));
+
+  // ---- conexões
+  const cartaoConexoes = cartao('Conexões', { icone: 'link' },
+    linhasConectadas.size ? h('div', { class: 'chips' }, ...[...linhasConectadas.values()].map((x) =>
+      h('a', { class: 'chip-linha', href: `#/linha/${encodeURIComponent(x.id)}`, style: `--cor:${x.cor}` }, h('i', {}), x.nome))) : h('p', { class: 'vazio', text: 'Sem conexões com outras linhas.' }),
+    pontes.length ? h('ul', { class: 'lista-pontes' }, ...pontes.map(({ c, de, para }) => h('li', {},
+      h('span', { text: `${rotulo(de)} → ${rotulo(para)}` }), c.descricao ? h('small', { class: 'sutil', text: c.descricao }) : null))) : null);
+
+  $app.replaceChildren(topo,
+    h('main', { class: 'pagina-linha', style: `--cor-linha:${e.cor}` },
+      h('div', { class: 'col-principal' }, visao, sobre, equipe),
+      h('div', { class: 'col-lateral' }, cartaoProdutos, projetos, prazos, arquivos, cartaoConexoes)),
+    rodape);
+}
+
 /* ---------- tela principal ---------- */
 
 async function abrirApp() {
@@ -218,8 +449,8 @@ async function abrirApp() {
     console.error(e);
     return;
   }
-  montarEstrutura();
-  renderTudo();
+  window.addEventListener('hashchange', renderRota);
+  renderRota();
   let t;
   store.observar(() => {
     clearTimeout(t);
@@ -232,6 +463,7 @@ function botaoIcone(nomeIcone, texto, onclick, classe = 'btn') {
 }
 
 function montarEstrutura() {
+  document.title = 'PICAPS · Organograma';
   refs.resultados = h('div', { class: 'resultados-busca', hidden: true, role: 'listbox', 'aria-label': 'Resultados da busca' });
   const busca = h('input', {
     type: 'search', class: 'busca',
@@ -420,6 +652,7 @@ function renderFiltros() {
 }
 
 function renderTudo() {
+  if (ui.pagina === 'linha') { renderPaginaLinha(); return; }
   if (!refs.mapa) return;
   renderFiltros();
   renderMapa();
@@ -1046,7 +1279,7 @@ function ligarNo(g, k) {
 }
 
 function abrirChave(k) {
-  if (k.startsWith('e:')) abrirEixo(k.slice(2));
+  if (k.startsWith('e:')) irParaLinha(k.slice(2));
   else abrirPessoa(k.slice(2));
 }
 
@@ -1512,7 +1745,7 @@ function abrirPessoa(id, preset = {}) {
   };
   if (!existente && preset.eixo_id) {
     const ref = dados.pessoas.find((x) => x.eixo_id === preset.eixo_id && x.papel === 'referencia');
-    p.superior_id = ref ? ref.id : null;
+    p.superior_id = preset.superior_id || (ref ? ref.id : null);
   }
   const eixo = eixoDe(p.eixo_id);
 
