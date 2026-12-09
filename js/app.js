@@ -13,7 +13,13 @@ let acesso = { autorizado: false, admin: false };
 let dados = { eixos: [], pessoas: [], conexoes: [], fluxo_etapas: [] };
 let layout = new Map();
 let geo = { setor: 40, R: 215, rMax: 430, rSetor: 490 };
+const MODOS = [['mandala', 'Mandala'], ['mosaico', 'Mosaico proporcional'], ['quadro', 'Quadro do fluxo']];
+function modoSalvo() {
+  try { const m = localStorage.getItem('picaps-modo'); if (MODOS.some(([id]) => id === m)) return m; } catch (e) { /* sem armazenamento */ }
+  return 'mandala';
+}
 const ui = {
+  modo: modoSalvo(),
   camadas: { hier: true, eixos: true, pessoas: true },
   vista: { x: 0, y: 0, k: 1 },
   etapaAtiva: null,
@@ -525,6 +531,7 @@ function montarEstrutura() {
   refs.area = h('main', { class: 'area-mapa' },
     h('div', { class: 'cabecalho-mapa' },
       h('div', { class: 'barra-mapa' },
+        seletorModo(),
         refs.filtros,
         h('div', { class: 'barra-acoes' }, refs.btnLegenda, refs.btnTela, refs.legenda))),
     refs.mapa, zoom, refs.ficha, refs.etapaInfo);
@@ -552,7 +559,7 @@ function montarEstrutura() {
     });
     document.addEventListener('fullscreenerror', () => { /* bloqueado: o modo janela inteira continua */ });
     let t;
-    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(aplicarVista, 120); });
+    window.addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (ui.pagina !== 'linha' && ui.modo !== 'mandala') renderVisao(); else aplicarVista(); }, 160); });
   }
 }
 
@@ -655,9 +662,265 @@ function renderTudo() {
   if (ui.pagina === 'linha') { renderPaginaLinha(); return; }
   if (!refs.mapa) return;
   renderFiltros();
-  renderMapa();
+  renderVisao();
   renderFluxo();
   renderIndefinidos();
+}
+
+/* ---------- modo de visualização: mandala, mosaico ou quadro do fluxo ---------- */
+
+function seletorModo() {
+  const sel = h('select', { class: 'sel-modo', 'aria-label': 'Modo de visualização' },
+    ...MODOS.map(([id, nome]) => h('option', { value: id, selected: id === ui.modo }, nome)));
+  sel.addEventListener('change', () => {
+    ui.modo = sel.value;
+    try { localStorage.setItem('picaps-modo', ui.modo); } catch (e) { /* sem armazenamento */ }
+    renderVisao();
+  });
+  refs.selModo = sel;
+  return h('label', { class: 'caixa-modo' }, h('span', { class: 'ico', html: icone('camadas', 16) }), h('span', { class: 'rot', text: 'Visualização' }), sel);
+}
+
+function renderVisao() {
+  if (!refs.mapa || !refs.area) return;
+  MODOS.forEach(([id]) => refs.area.classList.toggle(`modo-${id}`, ui.modo === id));
+  if (refs.selModo) refs.selModo.value = ui.modo;
+  esconderFicha && esconderFicha();
+  if (ui.modo === 'mosaico') renderMosaico();
+  else if (ui.modo === 'quadro') renderQuadro();
+  else { renderMapa(); return; }
+  refs.vp = null;
+  aplicarCamadas();
+  aplicarBusca();
+}
+
+// Equipe de uma linha em ordem de árvore: referência, depois cada subequipe com sua gente.
+function equipeEmArvore(e) {
+  const membros = dados.pessoas.filter((p) => p.eixo_id === e.id);
+  const ids = new Set(membros.map((p) => p.id));
+  const filhos = (id) => membros.filter((p) => p.superior_id === id && p.id !== id);
+  const ord = (l) => l.slice().sort((a, b) => (ehLider(a) ? -1 : 0) - (ehLider(b) ? -1 : 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const out = [];
+  const vis = new Set();
+  const descer = (p, nivel) => {
+    if (vis.has(p.id)) return;
+    vis.add(p.id);
+    const f = filhos(p.id);
+    out.push({ p, nivel, sub: f.length });
+    ord(f).forEach((x) => descer(x, nivel + 1));
+  };
+  ord(membros.filter((p) => !p.superior_id || !ids.has(p.superior_id) || p.superior_id === p.id)).forEach((p) => descer(p, 0));
+  membros.forEach((p) => descer(p, 0));
+  return out;
+}
+
+function etapasDaLinha(e) {
+  return dados.fluxo_etapas.map((f, i) => (f.eixo_ids.includes(e.id) ? i + 1 : 0)).filter(Boolean);
+}
+
+// Ligações entre linhas: entre linhas (cinza) e por meio de pessoas (dourado)
+function ligacoesEntreLinhas() {
+  const linhaDe = (tipo, id) => (tipo === 'eixo' ? eixoDe(id) : eixoDe((pessoaDe(id) || {}).eixo_id));
+  const out = [];
+  dados.conexoes.forEach((c) => {
+    const a = linhaDe(c.origem_tipo, c.origem_id);
+    const b = linhaDe(c.destino_tipo, c.destino_id);
+    if (!a || !b || a.id === b.id) return;
+    out.push({ a: a.id, b: b.id, ponte: c.origem_tipo === 'pessoa' || c.destino_tipo === 'pessoa', c });
+  });
+  return out;
+}
+
+function pontosDaEquipe(e, ponte, comNomes = false) {
+  return h('div', { class: `pontos${comNomes ? ' com-nomes' : ''}` }, ...equipeEmArvore(e).map(({ p, nivel, sub }) => {
+    const k = chave('pessoa', p.id);
+    const sup = pessoaDe(p.superior_id);
+    const d = h('button', {
+      type: 'button', class: `ponto-p${ehLider(p) ? ' lider' : sub ? ' sub' : ''}${ponte.has(k) ? ' ponte' : ''}`,
+      'data-k': k, title: `${p.nome} · ${rotuloPapel(p)}${sup ? ' · responde a ' + sup.nome : ''}${sub ? ' · coordena ' + sub : ''}`,
+      'aria-label': `${p.nome}: abrir ficha`,
+      onclick: (ev) => { ev.stopPropagation(); abrirPessoa(p.id); },
+    }, comNomes ? h('span', { class: 'nome-p', text: p.nome }) : null);
+    d.style.setProperty('--nivel', nivel);
+    return d;
+  }));
+}
+
+function cartaoLinha(e, ponte, { classe = '', estilo = '', comNomes = false } = {}) {
+  const equipe = equipeEmArvore(e);
+  const n = equipe.length;
+  const total = dados.pessoas.length;
+  const ref = equipe.find((x) => ehLider(x.p));
+  const subs = equipe.filter((x) => x.sub && !ehLider(x.p));
+  const ets = etapasDaLinha(e);
+  const k = chave('eixo', e.id);
+  const el = h('div', {
+    class: `vis-cartao ${classe}`, style: `--cor:${e.cor};${estilo}`, 'data-k': k, role: 'link', tabindex: '0',
+    'aria-label': `${e.nome}: abrir a página da linha`,
+    onclick: () => irParaLinha(e.id),
+    onkeydown: (ev) => { if (ev.key === 'Enter') irParaLinha(e.id); },
+  },
+  h('div', { class: 'vc-cab' },
+    h('strong', { class: 'vc-nome', text: e.nome }),
+    h('span', { class: 'vc-num', text: `${n} ${n === 1 ? 'membro' : 'membros'} · ${fmtPct.format(total ? (n / total) * 100 : 0)}%` })),
+  h('div', { class: 'vc-meta' },
+    ref ? h('span', {}, 'Ref.: ', h('b', { text: ref.p.nome })) : h('span', { class: 'sutil', text: 'Sem referência' }),
+    h('span', { class: 'vc-etapas', text: ets.length ? `Etapa${ets.length > 1 ? 's' : ''} ${ets.join(', ')}` : 'Independente' })),
+  subs.length ? h('div', { class: 'vc-subs', text: `Subequipes: ${subs.map((x) => `${x.p.nome} (${x.sub})`).join(', ')}` }) : null,
+  pontosDaEquipe(e, ponte, comNomes));
+  return el;
+}
+
+function ligarRealceCartoes(container, ligs) {
+  container.querySelectorAll('.vis-cartao').forEach((c) => {
+    const id = c.getAttribute('data-k').slice(2);
+    const viz = new Set([id]);
+    ligs.forEach((l) => { if (l.a === id) viz.add(l.b); if (l.b === id) viz.add(l.a); });
+    c.addEventListener('mouseenter', () => {
+      container.classList.add('com-foco');
+      container.querySelectorAll('.vis-cartao').forEach((o) => o.classList.toggle('foco', viz.has(o.getAttribute('data-k').slice(2))));
+      container.querySelectorAll('[data-lig]').forEach((p) => p.classList.toggle('foco', p.getAttribute('data-lig').split(' ').includes(id)));
+    });
+    c.addEventListener('mouseleave', () => {
+      container.classList.remove('com-foco');
+      container.querySelectorAll('.foco').forEach((o) => o.classList.remove('foco'));
+    });
+  });
+}
+
+function faixaCoordenacao() {
+  const coord = coordenacaoGeral()[0];
+  const nLinhas = dados.eixos.length;
+  return h('div', { class: 'vis-coord' },
+    coord ? h('button', { type: 'button', class: 'vc-coord-btn', 'data-k': chave('pessoa', coord.id), onclick: () => abrirPessoa(coord.id) },
+      h('span', { class: 'av-coord', text: iniciais(coord.nome) }), h('span', {}, h('small', { text: 'Coordenação geral' }), h('strong', { text: coord.nome }))) : null,
+    h('span', { class: 'vc-total' }, h('strong', { text: String(dados.pessoas.length) }), ' pessoas'),
+    h('span', { class: 'vc-total' }, h('strong', { text: String(nLinhas) }), ' linhas de atuação'),
+    h('span', { class: 'vc-legenda' },
+      h('i', { class: 'ponto-p lider' }), 'referência', h('i', { class: 'ponto-p sub' }), 'coordena subequipe',
+      h('i', { class: 'ponto-p' }), 'equipe', h('i', { class: 'ponto-p ponte' }), 'atua em outra linha'));
+}
+
+/* ---- mosaico proporcional (treemap) ---- */
+
+function squarify(itens, x, y, w, h) {
+  // itens: [{v, ...}] ordenados do maior para o menor; devolve retângulos com áreas proporcionais
+  const out = [];
+  const total = itens.reduce((t, i) => t + i.v, 0) || 1;
+  const escala = (w * h) / total;
+  let resto = itens.map((i) => ({ ...i, a: i.v * escala }));
+  let rx = x, ry = y, rw = w, rh = h;
+  const pior = (linha, lado) => {
+    const soma = linha.reduce((t, i) => t + i.a, 0);
+    const max = Math.max(...linha.map((i) => i.a)); const min = Math.min(...linha.map((i) => i.a));
+    return Math.max((lado * lado * max) / (soma * soma), (soma * soma) / (lado * lado * min));
+  };
+  while (resto.length) {
+    const lado = Math.min(rw, rh);
+    const linha = [resto[0]];
+    let i = 1;
+    while (i < resto.length && pior([...linha, resto[i]], lado) <= pior(linha, lado)) { linha.push(resto[i]); i++; }
+    resto = resto.slice(i);
+    const soma = linha.reduce((t, it) => t + it.a, 0);
+    if (rw >= rh) {
+      const lw = soma / rh; let yy = ry;
+      linha.forEach((it) => { const hh = it.a / lw; out.push({ ...it, x: rx, y: yy, w: lw, h: hh }); yy += hh; });
+      rx += lw; rw -= lw;
+    } else {
+      const lh = soma / rw; let xx = rx;
+      linha.forEach((it) => { const ww = it.a / lh; out.push({ ...it, x: xx, y: ry, w: ww, h: lh }); xx += ww; });
+      ry += lh; rh -= lh;
+    }
+  }
+  return out;
+}
+
+function renderMosaico() {
+  const ponte = pessoasPonte();
+  const largura = Math.max(300, refs.mapa.clientWidth - 40);
+  const altura = Math.round(Math.max(460, Math.min(760, largura * 0.56)));
+  const linhas = eixosNaOrdemDoFluxo()
+    .map((e) => ({ e, v: Math.max(1, dados.pessoas.filter((p) => p.eixo_id === e.id).length) }))
+    .sort((a, b) => b.v - a.v);
+  const area = h('div', { class: 'mos-area', style: `height:${altura}px` });
+  squarify(linhas, 0, 0, largura, altura).forEach((r) => {
+    const compacto = r.w < 170 || r.h < 120;
+    // com espaço sobrando, cada pessoa aparece com o nome; senão, como ponto
+    const comNomes = !compacto && (r.w * r.h) / r.v > 9000;
+    const c = cartaoLinha(r.e, ponte, { classe: 'mos-bloco', estilo: `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.h}px`, comNomes });
+    if (compacto) c.classList.add('compacto');
+    area.append(c);
+  });
+  const box = h('div', { class: 'vis vis-mosaico' }, faixaCoordenacao(), area,
+    h('p', { class: 'vis-nota', text: 'A área de cada bloco é proporcional ao tamanho da equipe. Passe o mouse num bloco para ver com quais linhas ele se conecta; clique para abrir a página da linha.' }));
+  refs.svg = box;
+  refs.mapa.replaceChildren(box);
+  ligarRealceCartoes(box, ligacoesEntreLinhas());
+}
+
+/* ---- quadro do fluxo ---- */
+
+function renderQuadro() {
+  const ponte = pessoasPonte();
+  const etapas = dados.fluxo_etapas;
+  const principais = eixosPrincipais();
+  const independentes = eixosSatelites();
+  const colunas = etapas.map((f, i) => h('div', { class: 'q-col', 'data-etapa': i + 1 },
+    h('div', { class: 'q-cab', title: f.descricao || f.titulo }, h('span', { class: 'q-num', text: String(i + 1) }), h('span', { class: 'q-tit', text: f.titulo }))));
+  principais.forEach((e) => {
+    const ets = etapasDaLinha(e);
+    if (!ets.length) return;
+    colunas[ets[0] - 1].append(cartaoLinha(e, ponte, { classe: 'q-cartao' }));
+    ets.slice(1).forEach((n) => colunas[n - 1].append(h('button', {
+      type: 'button', class: 'q-continua', style: `--cor:${e.cor}`, 'data-k': chave('eixo', e.id), onclick: () => irParaLinha(e.id),
+    }, h('i', {}), `${e.nome}`, h('small', { text: ` continua da etapa ${ets[0]}` }))));
+  });
+  const grade = h('div', { class: 'q-grade', style: `--n:${Math.max(1, etapas.length)}` }, ...colunas);
+  const apoio = independentes.length ? h('div', { class: 'q-apoio' },
+    h('div', { class: 'q-apoio-cab', text: 'Apoio transversal · linhas fora do fluxo metodológico' }),
+    h('div', { class: 'q-apoio-cartoes' }, ...independentes.map((e) => cartaoLinha(e, ponte, { classe: 'q-cartao' })))) : null;
+  const svgLig = s('svg', { class: 'q-ligacoes', 'aria-hidden': 'true' });
+  const box = h('div', { class: 'vis vis-quadro' }, faixaCoordenacao(), h('div', { class: 'q-palco' }, svgLig, grade, apoio),
+    h('p', { class: 'vis-nota', text: 'Colunas = etapas do fluxo metodológico. Cada linha aparece na etapa em que começa; as etiquetas tracejadas indicam as outras etapas de que participa. Passe o mouse num cartão para isolar as conexões; clique para abrir a página da linha.' }));
+  refs.svg = box;
+  refs.mapa.replaceChildren(box);
+  const ligs = ligacoesEntreLinhas();
+  requestAnimationFrame(() => desenharLigacoesQuadro(box, svgLig, ligs));
+  ligarRealceCartoes(box, ligs);
+}
+
+function desenharLigacoesQuadro(box, svgLig, ligs) {
+  const palco = box.querySelector('.q-palco');
+  if (!palco || !palco.isConnected) return;
+  const pr = palco.getBoundingClientRect();
+  svgLig.setAttribute('width', pr.width);
+  svgLig.setAttribute('height', pr.height);
+  svgLig.setAttribute('viewBox', `0 0 ${pr.width} ${pr.height}`);
+  svgLig.replaceChildren();
+  const ret = {};
+  palco.querySelectorAll('.vis-cartao').forEach((c) => {
+    const r = c.getBoundingClientRect();
+    ret[c.getAttribute('data-k').slice(2)] = { x: r.left - pr.left, y: r.top - pr.top, w: r.width, h: r.height };
+  });
+  const vistos = new Map();
+  ligs.forEach((l) => {
+    const A = ret[l.a];
+    const B = ret[l.b];
+    if (!A || !B) return;
+    const chaveLig = `${[l.a, l.b].sort().join('|')}|${l.ponte ? 'p' : 'e'}`;
+    const n = (vistos.get(chaveLig) || 0) + 1;
+    vistos.set(chaveLig, n);
+    const ax = A.x + A.w / 2; const ay = A.y + Math.min(A.h / 2, 40);
+    const bx = B.x + B.w / 2; const by = B.y + Math.min(B.h / 2, 40);
+    const curva = Math.max(36, Math.abs(bx - ax) * 0.22) + (n - 1) * 10;
+    const mx = (ax + bx) / 2; const my = Math.min(ay, by) - curva;
+    const p = s('path', {
+      d: `M${ax.toFixed(1)} ${ay.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}`,
+      class: l.ponte ? 'q-lig q-lig-pes' : 'q-lig q-lig-eixo', 'data-lig': `${l.a} ${l.b}`,
+    });
+    if (l.c && l.c.descricao) p.append(s('title', { text: l.c.descricao }));
+    svgLig.append(p);
+  });
 }
 
 // Lista, abaixo do mapa, das pessoas que ainda não têm eixo definido.
@@ -1309,6 +1572,9 @@ function destacar(set) {
     const aceso = ks.every((x) => set.has(x));
     el.classList.toggle('apagado', !aceso);
     el.classList.toggle('aceso', aceso);
+  });
+  if (set) refs.svg.querySelectorAll('.vis-cartao').forEach((c) => {
+    if (c.querySelector('.aceso')) { c.classList.remove('apagado'); c.classList.add('contem-aceso'); } else c.classList.remove('contem-aceso');
   });
 }
 
