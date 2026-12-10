@@ -125,8 +125,9 @@ Na primeira vez leva alguns minutos (baixa as imagens do Supabase). Depois:
 `npm run parar`, `npm run banco:zerar` (recria o banco local do zero com
 `supabase/seed.sql`), `npm run banco:status`. Registros em `.dev/logs/`.
 
-**Memória:** o Supabase local usa cerca de 2–3 GB. Se não subir, pare outros containers
-no Docker Desktop ou aumente a memória do WSL.
+**Memória:** o Supabase local usa cerca de 2–3 GB. Se faltar memória, o app abre mesmo assim
+e o banco é tentado de novo a cada poucos minutos (`scripts/garantir-banco.sh`, registro em
+`.dev/logs/banco.log`): basta parar outros containers no Docker Desktop.
 
 **Mudanças no banco:** cada mudança de estrutura vira um arquivo novo em
 `supabase/migrations/` (testado primeiro no banco local). As migrações até

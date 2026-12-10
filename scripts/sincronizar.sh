@@ -33,5 +33,10 @@ while true; do
       fi
     fi
   fi
+  # garante que o vigia do banco local está rodando (containers criados antes dele)
+  if ! { [ -f .dev/banco.pid ] && kill -0 "$(cat .dev/banco.pid)" 2>/dev/null; } && [ -f scripts/garantir-banco.sh ]; then
+    nohup bash scripts/garantir-banco.sh >>.dev/logs/banco.log 2>&1 &
+    echo $! > .dev/banco.pid
+  fi
   sleep "$INTERVALO"
 done
