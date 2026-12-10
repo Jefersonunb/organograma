@@ -50,6 +50,6 @@ fi
 
 log "Pronto. O banco local sobe em segundo plano (na primeira vez, alguns minutos)."
 log "  App local ........ http://localhost:3000"
-log "  Tabelas (Studio) . http://localhost:54323"
+log "  Tabelas (Studio) . http://localhost:54323 (só com SUPABASE_COMPLETO=1)"
 log "  E-mails de teste . http://localhost:54324"
 log "  Registros ........ .dev/logs/ (banco.log mostra o andamento do banco)"

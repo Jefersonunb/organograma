@@ -108,7 +108,7 @@ Na primeira vez leva alguns minutos (baixa as imagens do Supabase). Depois:
 | Endereço | O quê |
 |---|---|
 | http://localhost:3000 | o app, usando o banco local (selo amarelo "Ambiente local") |
-| http://localhost:54323 | Supabase Studio: ver e editar as tabelas locais |
+| http://localhost:54323 | Supabase Studio: ver e editar as tabelas locais (desligado por padrão para poupar memória; ligue com `SUPABASE_COMPLETO=1 bash scripts/garantir-banco.sh`) |
 | http://localhost:54324 | caixa de e-mails de teste (login por e-mail na Fase 1) |
 
 **Trabalho em paralelo com o GitHub**
