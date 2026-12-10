@@ -13,7 +13,12 @@ if ! docker info >/dev/null 2>&1; then
   log "O Docker interno do container não respondeu. Reabra o container (Dev Containers: Rebuild/Reopen)."
   exit 1
 fi
-[ -d node_modules/supabase ] || npm install --no-audit --no-fund
+# CLI do Supabase pronta? (o binário vem num pacote opcional do npm que às vezes não baixa)
+if ! npx --no-install supabase --version >/dev/null 2>&1; then
+  log "Instalando a CLI do Supabase…"
+  npm install --no-audit --no-fund --include=optional >.dev/logs/npm.log 2>&1 \
+    || npm install --no-audit --no-fund --no-save "@supabase/cli-linux-$( [ "$(uname -m)" = aarch64 ] && echo arm64 || echo x64 )" >>.dev/logs/npm.log 2>&1
+fi
 
 # 2) config.local.js: o app em localhost:3000 usa SEMPRE o banco local (nunca a nuvem).
 #    As chaves abaixo são as chaves padrão de desenvolvimento do Supabase local.

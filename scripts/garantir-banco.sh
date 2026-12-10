@@ -8,6 +8,11 @@ hora() { date '+%H:%M:%S'; }
 espera=60
 
 while true; do
+  if ! npx --no-install supabase --version >/dev/null 2>&1; then
+    echo "$(hora) CLI do Supabase ausente: reinstalando…"
+    npm install --no-audit --no-fund --include=optional >/dev/null 2>&1 \
+      || npm install --no-audit --no-fund --no-save "@supabase/cli-linux-$( [ "$(uname -m)" = aarch64 ] && echo arm64 || echo x64 )" >/dev/null 2>&1
+  fi
   if npx supabase status >/dev/null 2>&1; then
     espera=60
     if [ ! -f .dev/banco-ok ]; then
