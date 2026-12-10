@@ -134,6 +134,29 @@ no Docker Desktop ou aumente a memória do WSL.
 marque-as como aplicadas com `npx supabase migration repair --status applied <versão>`
 antes de usar `npx supabase db push`.
 
+## Fase 1 · Login e perfis por linha de atuação
+
+Migração `supabase/migrations/20261210000000_fase1_perfis_auditoria.sql`. **Já vale no
+ambiente local; na nuvem só depois de aprovada** (ao aplicar, o site publicado passa a
+exigir login). O app percebe sozinho qual regra o banco usa: sem a migração, continua
+em acesso livre.
+
+| Perfil | O que pode |
+|---|---|
+| Administração | tudo, inclusive dar e tirar acessos (botão **Acessos**) |
+| Coordenação | edita todas as linhas, pessoas, conexões e o fluxo; vê todo o histórico |
+| Referência de linha | edita as linhas marcadas para ela e as pessoas dessas linhas; vê o histórico delas |
+| Membro | vê tudo e edita a própria ficha (pessoa vinculada ao acesso) |
+| Leitura | só vê |
+
+- As regras valem no banco (RLS), não só na tela.
+- Entrada por link enviado ao e-mail. No ambiente local, os e-mails chegam em
+  http://localhost:54324. O primeiro administrador é `jefersonunb@gmail.com`.
+- No primeiro acesso, a pessoa lê o aviso de privacidade e registra ciência.
+- **Histórico**: toda inclusão, alteração e exclusão fica registrada (quem, quando, o que
+  mudou). Gestores veem tudo; referências veem o das suas linhas na página da linha.
+- Ficha com **competências-chave**, **Lattes** e **ORCID** (entram na busca).
+
 ## Observações
 
 - **Limite de e-mails**: o servidor de e-mail embutido do Supabase envia poucos links por hora. Com muitas pessoas entrando ao mesmo tempo, configure um SMTP próprio em **Authentication → Emails → SMTP Settings**.

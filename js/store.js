@@ -5,6 +5,15 @@ export const TABELAS = ['eixos', 'pessoas', 'conexoes', 'fluxo_etapas'];
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
+// Mensagens do banco em português simples
+function amigavel(error) {
+  if (error.code === '42501' || /row-level security/i.test(error.message || '')) {
+    return new Error('Você não tem permissão para esta alteração. Ela cabe à referência da linha ou à coordenação.');
+  }
+  if (error.code === 'P0001') return new Error(error.message);
+  return error;
+}
+
 export async function criarStore(config, seed) {
   if (config && config.SUPABASE_URL && config.SUPABASE_ANON_KEY) {
     const { createClient } = await import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm');
@@ -38,7 +47,11 @@ class LocalStore {
   async entrar() {}
   async sair() {}
   aoMudarLogin() {}
-  async acesso() { return { autorizado: true, admin: true }; }
+  async acesso() { return { autorizado: true, admin: true, gestor: true, perfil: 'admin', linhas: [], privacidade_ciente_em: 'demo' }; }
+  async modoAcesso() { return null; }
+  async registrarCiencia() {}
+  async listarAuditoria() { return []; }
+  async salvarUsuario() { throw new Error('Disponível quando o Supabase estiver configurado.'); }
   async carregar() { return this._ler(); }
   async salvar(tabela, linha) {
     const d = this._ler();
@@ -89,11 +102,44 @@ class SupabaseStore {
   aoMudarLogin(cb) {
     this.sb.auth.onAuthStateChange((_evento, sessao) => cb(sessao ? sessao.user : null));
   }
+  // 'perfis' quando o banco já tem login e perfis por linha (Fase 1); null = regra antiga
+  async modoAcesso() {
+    const { data, error } = await this.sb.rpc('modo_acesso');
+    return error ? null : data;
+  }
   async acesso() {
+    const perfil = await this.sb.rpc('meu_perfil');
+    if (!perfil.error && perfil.data) {
+      const d = perfil.data;
+      return {
+        autorizado: !!d.autorizado, admin: !!d.admin, gestor: !!d.gestor, perfil: d.perfil || null,
+        linhas: d.linhas || [], pessoa_id: d.pessoa_id || null, nome: d.nome || '',
+        privacidade_ciente_em: d.privacidade_ciente_em || null,
+      };
+    }
     const { data, error } = await this.sb.rpc('meu_acesso');
     if (error) throw error;
     const linha = Array.isArray(data) ? data[0] : data;
-    return { autorizado: !!(linha && linha.autorizado), admin: !!(linha && linha.admin) };
+    const admin = !!(linha && linha.admin);
+    return { autorizado: !!(linha && linha.autorizado), admin, gestor: admin, perfil: admin ? 'admin' : 'coordenacao', linhas: [], privacidade_ciente_em: 'antigo' };
+  }
+  async registrarCiencia() {
+    const { error } = await this.sb.rpc('registrar_ciencia_privacidade');
+    if (error) throw error;
+  }
+  async listarAuditoria({ eixoId = null, limite = 200 } = {}) {
+    let q = this.sb.from('auditoria').select('*').order('quando', { ascending: false }).limit(limite);
+    if (eixoId) q = q.eq('eixo_id', eixoId);
+    const { data, error } = await q;
+    if (error) throw error;
+    return data;
+  }
+  async salvarUsuario(u) {
+    const { error } = await this.sb.from('autorizados').upsert({
+      email: u.email.trim().toLowerCase(), nome: u.nome || '', perfil: u.perfil,
+      linhas: u.perfil === 'referencia' ? (u.linhas || []) : [], pessoa_id: u.pessoa_id || null,
+    });
+    if (error) throw error;
   }
   async carregar() {
     const res = await Promise.all(TABELAS.map((t) => this.sb.from(t).select('*')));
@@ -104,19 +150,22 @@ class SupabaseStore {
     });
     return dados;
   }
+  // Atualiza se existir; senão inclui. (upsert exigiria permissão de inclusão até para editar.)
   async salvar(tabela, linha) {
-    const { data, error } = await this.sb.from(tabela).upsert(linha).select().single();
-    if (error) throw error;
-    return data;
+    const { data, error } = await this.sb.from(tabela).update(linha).eq('id', linha.id).select();
+    if (error) throw amigavel(error);
+    if (data && data.length) return data[0];
+    return this.criar(tabela, linha);
   }
   async criar(tabela, linha) {
     const { data, error } = await this.sb.from(tabela).insert(linha).select().single();
-    if (error) throw new Error(error.code === '23505' ? 'Esse registro já existe.' : error.message);
+    if (error) throw error.code === '23505' ? new Error('Esse registro já existe.') : amigavel(error);
     return data;
   }
   async excluir(tabela, id) {
-    const { error } = await this.sb.from(tabela).delete().eq('id', id);
-    if (error) throw error;
+    const { data, error } = await this.sb.from(tabela).delete().eq('id', id).select('id');
+    if (error) throw amigavel(error);
+    if (!data || !data.length) throw new Error('Você não tem permissão para excluir este item.');
   }
   async restaurar() {}
   async listarUsuarios() {

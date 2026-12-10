@@ -1,6 +1,6 @@
 import { SEED } from '../data/seed.js';
-import { criarStore } from './store.js';
-import { icone, ICONES } from './icones.js?v=3';
+import { criarStore } from './store.js?v=3';
+import { icone, ICONES } from './icones.js?v=4';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -129,16 +129,17 @@ async function iniciar() {
     console.error(e);
     return;
   }
-  if (!store.demo && (window.APP_CONFIG || {}).ACESSO_LIVRE) {
+  const modo = store.demo ? null : await store.modoAcesso();
+  if (!store.demo && modo !== 'perfis' && (window.APP_CONFIG || {}).ACESSO_LIVRE) {
     ui.livre = true;
     usuario = { email: 'acesso livre' };
-    acesso = { autorizado: true, admin: false };
+    acesso = { autorizado: true, admin: false, gestor: true, perfil: 'livre', linhas: [], privacidade_ciente_em: 'livre' };
     await abrirApp();
     return;
   }
   if (store.demo) {
     usuario = { email: 'modo demonstração' };
-    acesso = { autorizado: true, admin: true };
+    acesso = { autorizado: true, admin: true, gestor: true, perfil: 'admin', linhas: [], privacidade_ciente_em: 'demo' };
     await abrirApp();
     return;
   }
@@ -154,8 +155,9 @@ async function iniciar() {
 
 async function rotear() {
   if (!usuario) return telaLogin();
-  try { acesso = await store.acesso(); } catch (e) { acesso = { autorizado: false, admin: false }; console.error(e); }
+  try { acesso = await store.acesso(); } catch (e) { acesso = { autorizado: false, admin: false, gestor: false, linhas: [] }; console.error(e); }
   if (!acesso.autorizado) return telaNaoAutorizado();
+  if (!acesso.privacidade_ciente_em) return telaPrivacidade();
   await abrirApp();
 }
 
@@ -193,6 +195,62 @@ function telaNaoAutorizado() {
     `O e-mail ${usuario && usuario.email ? usuario.email : ''} ainda não está na lista de pessoas autorizadas. Peça acesso a quem administra a plataforma.`,
     h('button', { class: 'btn btn-largo', onclick: async () => { await store.sair(); usuario = null; telaLogin(); } }, 'Sair e usar outro e-mail')));
 }
+
+function telaPrivacidade() {
+  const ciente = h('input', { type: 'checkbox', id: 'ciente-priv' });
+  const botao = h('button', { type: 'button', class: 'btn btn-primario btn-largo', disabled: true, onclick: async () => {
+    botao.disabled = true;
+    try { await store.registrarCiencia(); acesso.privacidade_ciente_em = new Date().toISOString(); await abrirApp(); } catch (e) { erro(e); botao.disabled = false; }
+  } }, 'Continuar');
+  ciente.addEventListener('change', () => { botao.disabled = !ciente.checked; });
+  $app.replaceChildren(telaCartao('Antes de começar', null,
+    h('div', { class: 'aviso-priv' }, ...textoPrivacidade()),
+    h('label', { class: 'check ciente' }, ciente, h('span', { text: 'Li o aviso e estou ciente de como os dados são usados nesta plataforma.' })),
+    botao,
+    h('button', { type: 'button', class: 'btn btn-fantasma btn-largo', onclick: async () => { await store.sair(); usuario = null; telaLogin(); } }, 'Sair')));
+}
+
+function textoPrivacidade() {
+  return [
+    h('p', { text: 'Esta plataforma organiza as linhas de atuação, equipes, produtos e conexões do PICAPS (Fiocruz Brasília) para planejamento e gestão do trabalho.' }),
+    h('h3', { text: 'Quais dados' }),
+    h('p', { text: 'Nome, linha de atuação, posição na equipe, formação, habilidades e competências, atuação CTIS e, se informados, Currículo Lattes e ORCID. Para entrar, o e-mail de acesso. Não pedimos CPF, endereço, dados de saúde ou outros dados sensíveis: não os escreva nos campos livres.' }),
+    h('h3', { text: 'Para quê e quem vê' }),
+    h('p', { text: ui.livre
+      ? 'Para mapear competências e organizar equipes e entregas. Atenção: no momento a plataforma está em acesso livre, e qualquer pessoa com o link pode ver e editar os dados. Com o login ativado, só pessoas autorizadas veem os dados e cada alteração fica registrada.'
+      : 'Para mapear competências e organizar equipes e entregas. Só pessoas autorizadas, com login, veem os dados. Cada alteração fica registrada (quem, quando e o que mudou) para garantir a integridade das informações.' }),
+    h('h3', { text: 'Seus direitos' }),
+    h('p', {}, 'Você pode pedir para ver, corrigir ou excluir os seus dados à referência da sua linha ou à coordenação. Dúvidas sobre proteção de dados na Fiocruz: ',
+      h('a', { href: 'mailto:lgpd@fiocruz.br' }, 'lgpd@fiocruz.br'), ' · ',
+      h('a', { href: 'https://portal.fiocruz.br/lei-geral-de-protecao-de-dados-pessoais-lgpd', target: '_blank', rel: 'noopener' }, 'LGPD na Fiocruz'), '.'),
+  ];
+}
+
+function abrirPrivacidade() {
+  modal({ titulo: 'Privacidade e uso dos dados', nomeIcone: 'escudo', corpo: h('div', { class: 'ficha aviso-priv' }, ...textoPrivacidade()) });
+}
+
+/* ---------- permissões (Fase 1) ----------
+   Com acesso livre ou em demonstração, tudo é permitido; com perfis, o banco é quem
+   decide (RLS) e a tela só esconde o que a pessoa não pode fazer. */
+const PERFIS = [
+  ['admin', 'Administração', 'Tudo, inclusive quem acessa'],
+  ['coordenacao', 'Coordenação', 'Edita todas as linhas, pessoas, conexões e o fluxo'],
+  ['referencia', 'Referência de linha', 'Edita as linhas escolhidas e as pessoas delas'],
+  ['membro', 'Membro', 'Vê tudo e edita a própria ficha'],
+  ['leitor', 'Leitura', 'Só vê'],
+];
+const nomePerfil = (id) => (PERFIS.find(([k]) => k === id) || [null, ''])[1];
+const comPerfis = () => !store.demo && !ui.livre;
+const ehGestor = () => !comPerfis() || !!acesso.gestor;
+const podeLinha = (eixoId) => ehGestor() || (acesso.perfil === 'referencia' && !!eixoId && (acesso.linhas || []).includes(eixoId));
+const podePosicao = (p) => (p && p.eixo_id ? podeLinha(p.eixo_id) : ehGestor());
+const podeEditarPessoa = (p) => podePosicao(p) || (!!p && !!acesso.pessoa_id && p.id === acesso.pessoa_id);
+const podeIncluirPessoa = () => ehGestor() || (acesso.linhas || []).length > 0;
+const podeConexoes = () => ehGestor() || acesso.perfil === 'referencia';
+const linhasEditaveis = () => dados.eixos.filter((e) => podeLinha(e.id));
+const minhaFicha = () => (acesso.pessoa_id ? pessoaDe(acesso.pessoa_id) : null);
+const temCampo = (col) => store.demo || dados.pessoas.some((p) => Object.prototype.hasOwnProperty.call(p, col));
 
 /* ---------- dados ---------- */
 
@@ -278,8 +336,7 @@ function emConstrucao(texto) {
 
 function renderPaginaLinha() {
   const e = eixoDe(ui.linhaId);
-  const rodape = h('footer', { class: 'rodape' },
-    h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }));
+  const rodape = rodapePadrao();
   if (!e) {
     $app.replaceChildren(
       h('div', { class: 'pagina-vazia' },
@@ -327,6 +384,8 @@ function renderPaginaLinha() {
   const subequipes = membros.filter((p) => filhosDe(p.id).length > 0);
   const produtos = (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const pct = `${fmtPct.format(total ? (membros.length / total) * 100 : 0)}%`;
+  const edita = podeLinha(e.id);
+  const btnEditar = (rot = 'Editar') => (edita ? [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirEixo(e.id) }, rot)] : []);
 
   // ---- topo da página
   const corEsc = escurecer(e.cor, 0.55);
@@ -342,9 +401,10 @@ function renderPaginaLinha() {
           ? `Linha de atuação · ${etapas.map((f) => `Etapa ${dados.fluxo_etapas.indexOf(f) + 1}: ${f.titulo}`).join(' · ')}`
           : 'Linha de atuação independente (fora do fluxo metodológico)' }))),
     h('div', { class: 'acoes' },
-      botaoIcone('mais', 'Pessoa nesta linha', () => abrirPessoa(null, { eixo_id: e.id })),
-      botaoIcone('fluxo', 'Editar informações', () => abrirEixo(e.id)),
-      botaoIcone('centro', 'Ver no mapa', voltarAoMapa)));
+      edita ? botaoIcone('mais', 'Pessoa nesta linha', () => abrirPessoa(null, { eixo_id: e.id })) : null,
+      edita ? botaoIcone('fluxo', 'Editar informações', () => abrirEixo(e.id)) : null,
+      botaoIcone('centro', 'Ver no mapa', voltarAoMapa),
+      comPerfis() ? blocoUsuario() : null));
 
   // ---- visão geral
   const kpi = (valor, rot) => h('div', { class: 'kpi' }, h('strong', { text: String(valor) }), h('span', { text: rot }));
@@ -360,9 +420,9 @@ function renderPaginaLinha() {
       h('dt', { text: 'Fluxo metodológico' }),
       h('dd', {}, etapas.length ? h('span', { class: 'chips' }, ...etapas.map((f) => h('span', { class: 'chip-etapa', text: `${dados.fluxo_etapas.indexOf(f) + 1}. ${f.titulo}` }))) : h('span', { class: 'sutil', text: 'Fora do fluxo (mandala independente)' }))));
 
-  const sobre = cartao('Sobre a linha', { icone: 'link', acoes: [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirEixo(e.id) }, 'Editar')] },
+  const sobre = cartao('Sobre a linha', { icone: 'link', acoes: btnEditar() },
     e.descritivo ? h('div', { class: 'texto-longo' }, ...e.descritivo.split('\n').filter((x) => x.trim()).map((x) => h('p', { text: x })))
-      : h('p', { class: 'vazio', text: 'Ainda sem descritivo. Clique em Editar para descrever objetivos e forma de atuação.' }));
+      : h('p', { class: 'vazio', text: edita ? 'Ainda sem descritivo. Clique em Editar para descrever objetivos e forma de atuação.' : 'Ainda sem descritivo.' }));
 
   // ---- equipe (gestão)
   const filtroEquipe = h('input', { type: 'search', class: 'busca-equipe', placeholder: 'Filtrar equipe por nome, formação ou habilidade', 'aria-label': 'Filtrar equipe' });
@@ -384,8 +444,8 @@ function renderPaginaLinha() {
           h('small', { class: 'sutil', text: sup && !ids.has(sup.id) ? `Responde a ${sup.nome} (${(eixoDe(sup.eixo_id) || {}).nome || 'outra linha'})` : sup ? `Responde a ${sup.nome}` : 'Ligado direto à linha' }),
           det.length ? h('div', { class: 'membro-det' }, ...det) : h('div', { class: 'membro-det vazio', text: 'Perfil a completar (formação, habilidades, atuação CTIS).' })),
         h('div', { class: 'membro-acoes' },
-          h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(p.id), title: `Editar ficha de ${p.nome}` }, 'Editar'),
-          h('button', { type: 'button', class: 'btn btn-peq btn-fantasma', onclick: () => abrirPessoa(null, { eixo_id: e.id, superior_id: p.id }), title: `Adicionar pessoa que responde a ${p.nome}` }, '+ abaixo'))));
+          h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(p.id), title: `${podeEditarPessoa(p) ? 'Editar' : 'Ver'} ficha de ${p.nome}` }, podeEditarPessoa(p) ? 'Editar' : 'Ver'),
+          edita ? h('button', { type: 'button', class: 'btn btn-peq btn-fantasma', onclick: () => abrirPessoa(null, { eixo_id: e.id, superior_id: p.id }), title: `Adicionar pessoa que responde a ${p.nome}` }, '+ abaixo') : null)));
   };
   const itens = [];
   const visitados = new Set();
@@ -409,7 +469,7 @@ function renderPaginaLinha() {
     semResultado.hidden = vis > 0;
   });
   const completos = membros.filter((p) => p.formacao || p.experiencia || p.atuacao_ctis).length;
-  const equipe = cartao(`Equipe (${membros.length})`, { icone: 'usuarios', classe: 'cartao-equipe', acoes: [h('button', { type: 'button', class: 'btn btn-peq btn-primario', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa')] },
+  const equipe = cartao(`Equipe (${membros.length})`, { icone: 'usuarios', classe: 'cartao-equipe', acoes: edita ? [h('button', { type: 'button', class: 'btn btn-peq btn-primario', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa')] : [] },
     h('div', { class: 'gestao-barra' },
       filtroEquipe,
       h('span', { class: 'perfis', title: 'Pessoas com formação, habilidades ou atuação CTIS preenchidas' },
@@ -424,9 +484,12 @@ function renderPaginaLinha() {
         h('span', { class: 'sutil', text: ` · ${(eixoDe(p.eixo_id) || {}).nome || 'sem linha'}${c.descricao ? ' — ' + c.descricao : ''}` }))))) : null);
 
   // ---- produtos
-  const cartaoProdutos = cartao(`Produtos (${produtos.length})`, { icone: 'link', acoes: [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirEixo(e.id) }, 'Editar')] },
+  const cartaoProdutos = cartao(`Produtos (${produtos.length})`, { icone: 'link', acoes: btnEditar() },
     produtos.length ? h('ul', { class: 'lista-produtos' }, ...produtos.map((x) => h('li', { text: x })))
-      : h('p', { class: 'vazio', text: 'Nenhum produto cadastrado. Clique em Editar para incluir (um por linha).' }));
+      : h('p', { class: 'vazio', text: edita ? 'Nenhum produto cadastrado. Clique em Editar para incluir (um por linha).' : 'Nenhum produto cadastrado.' }));
+
+  // ---- atividade recente (trilha de auditoria): só para quem gere a linha
+  const atividade = comPerfis() && edita ? cartao('Atividade recente', { icone: 'historico' }, listaAuditoria({ eixoId: e.id, limite: 15, compacta: true })) : null;
 
   // ---- seções a construir
   const projetos = cartao('Projetos', { icone: 'fluxo' }, emConstrucao('Projetos da linha, com responsáveis, situação e equipe envolvida.'));
@@ -443,7 +506,7 @@ function renderPaginaLinha() {
   $app.replaceChildren(topo,
     h('main', { class: 'pagina-linha', style: `--cor-linha:${e.cor}` },
       h('div', { class: 'col-principal' }, visao, sobre, equipe),
-      h('div', { class: 'col-lateral' }, cartaoProdutos, projetos, prazos, arquivos, cartaoConexoes)),
+      h('div', { class: 'col-lateral' }, cartaoProdutos, atividade, projetos, prazos, arquivos, cartaoConexoes)),
     rodape);
 }
 
@@ -468,6 +531,20 @@ function botaoIcone(nomeIcone, texto, onclick, classe = 'btn') {
   return h('button', { class: classe, type: 'button', onclick, 'aria-label': texto, title: texto }, h('span', { class: 'ico', html: icone(nomeIcone, 16) }), h('span', { class: 'txt' }, texto));
 }
 
+function blocoUsuario() {
+  return h('div', { class: 'usuario' },
+    h('span', { class: 'email', title: usuario.email },
+      h('span', { text: usuario.email }), h('small', { class: 'perfil-selo', text: nomePerfil(acesso.perfil) })),
+    minhaFicha() ? botaoIcone('usuario', 'Minha ficha', () => abrirPessoa(acesso.pessoa_id), 'btn btn-fantasma') : null,
+    botaoIcone('sair', 'Sair', async () => { await store.sair(); usuario = null; telaLogin(); }, 'btn btn-fantasma'));
+}
+
+function rodapePadrao() {
+  return h('footer', { class: 'rodape' },
+    h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }),
+    h('button', { type: 'button', class: 'link', onclick: abrirPrivacidade }, 'Privacidade e uso dos dados'));
+}
+
 function montarEstrutura() {
   document.title = 'PICAPS · Organograma';
   refs.resultados = h('div', { class: 'resultados-busca', hidden: true, role: 'listbox', 'aria-label': 'Resultados da busca' });
@@ -487,13 +564,13 @@ function montarEstrutura() {
   refs.busca = busca;
   const acoes = h('div', { class: 'acoes' },
     h('div', { class: 'busca-caixa' }, h('span', { class: 'ico', html: icone('busca', 16) }), busca, refs.resultados),
-    botaoIcone('mais', 'Pessoa', () => abrirPessoa(null)),
-    botaoIcone('link', 'Conexões', abrirConexoes),
-    botaoIcone('fluxo', 'Fluxo', abrirFluxo),
-    acesso.admin && !store.demo && !ui.livre ? botaoIcone('usuarios', 'Usuários', abrirUsuarios) : null,
-    !store.demo && !ui.livre ? h('div', { class: 'usuario' },
-      h('span', { class: 'email', title: usuario.email, text: usuario.email }),
-      botaoIcone('sair', 'Sair', async () => { await store.sair(); usuario = null; telaLogin(); }, 'btn btn-fantasma')) : null);
+    podeIncluirPessoa() ? botaoIcone('mais', 'Pessoa', () => abrirPessoa(null)) : null,
+    podeConexoes() ? botaoIcone('link', 'Conexões', abrirConexoes) : null,
+    ehGestor() ? botaoIcone('fluxo', 'Fluxo', abrirFluxo) : null,
+    comPerfis() && ehGestor() ? botaoIcone('historico', 'Histórico', () => abrirHistorico()) : null,
+    comPerfis() && acesso.admin ? botaoIcone('usuarios', 'Acessos', abrirUsuarios) : null,
+    comPerfis() ? blocoUsuario() : null);
+  if (acoes.querySelectorAll(':scope > .btn').length > 3) acoes.classList.add('compacta');
 
   const topo = h('header', { class: 'topo' },
     h('div', { class: 'hero' },
@@ -535,8 +612,7 @@ function montarEstrutura() {
         refs.filtros,
         h('div', { class: 'barra-acoes' }, refs.btnLegenda, refs.btnTela, refs.legenda))),
     refs.mapa, zoom, refs.ficha, refs.etapaInfo);
-  const rodape = h('footer', { class: 'rodape' },
-    h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }));
+  const rodape = rodapePadrao();
   refs.indefinidos = h('section', { class: 'indefinidos', 'aria-label': 'Nomes com linha de atuação indefinida', hidden: true });
   $app.replaceChildren(topo, banner || '', refs.area, refs.indefinidos, rodape);
 
@@ -1592,6 +1668,7 @@ function camposPessoa(p) {
     { rot: 'Formação', txt: p.formacao || '' },
     { rot: 'Habilidades', txt: p.experiencia || '' },
     { rot: 'Atuação CTIS', txt: p.atuacao_ctis || '' },
+    { rot: 'Competências', txt: (p.competencias || []).join(' · ') },
   ];
 }
 
@@ -1963,11 +2040,18 @@ async function criarConexao(ka, kb, descricao) {
   }), 'Conexão criada');
 }
 
+function pontaMinha(k) {
+  if (k.startsWith('e:')) return podeLinha(k.slice(2));
+  const p = pessoaDe(k.slice(2));
+  return p ? podePosicao(p) : false;
+}
+
 function linhaConexao(c, doPontoDeVista) {
   const ka = chave(c.origem_tipo, c.origem_id);
   const kb = chave(c.destino_tipo, c.destino_id);
+  const editavel = ehGestor() || pontaMinha(ka) || pontaMinha(kb);
   const outro = doPontoDeVista ? (ka === doPontoDeVista ? kb : ka) : null;
-  const desc = h('input', { type: 'text', value: c.descricao || '', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição da conexão' });
+  const desc = h('input', { type: 'text', value: c.descricao || '', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição da conexão', disabled: !editavel });
   desc.addEventListener('change', () => salvarEAtualizar(() => store.salvar('conexoes', { ...c, descricao: desc.value }), 'Descrição salva'));
   const nomes = outro
     ? h('span', { class: 'con-nome' }, h('i', { class: 'ponto', style: `background:${corDaChave(outro)}` }), h('button', { type: 'button', class: 'link', onclick: () => abrirChave(outro) }, rotulo(outro)))
@@ -1976,7 +2060,7 @@ function linhaConexao(c, doPontoDeVista) {
       h('span', { class: 'con-seta', text: '↔' }),
       h('i', { class: 'ponto', style: `background:${corDaChave(kb)}` }), h('button', { type: 'button', class: 'link', onclick: () => abrirChave(kb) }, rotulo(kb)));
   return h('li', { class: 'con-linha' }, nomes, desc,
-    h('button', { type: 'button', class: 'btn-icone perigo', 'aria-label': 'Remover conexão', title: 'Remover conexão', html: icone('lixo', 16),
+    !editavel ? null : h('button', { type: 'button', class: 'btn-icone perigo', 'aria-label': 'Remover conexão', title: 'Remover conexão', html: icone('lixo', 16),
       onclick: async (ev) => {
         const li = ev.currentTarget.closest('li');
         if (await salvarEAtualizar(() => store.excluir('conexoes', c.id), 'Conexão removida')) li.remove();
@@ -1994,7 +2078,7 @@ function secaoConexoes(tipo, id) {
     caixa.replaceChildren(
       h('h3', { text: 'Conexões' }),
       lista.length ? h('ul', { class: 'con-lista' }, lista.map((c) => linhaConexao(c, k))) : h('p', { class: 'vazio', text: 'Nenhuma conexão ainda.' }),
-      h('div', { class: 'con-nova' }, alvo, desc,
+      !(ehGestor() || pontaMinha(k)) ? null : h('div', { class: 'con-nova' }, alvo, desc,
         h('button', { type: 'button', class: 'btn btn-peq', onclick: async () => { if (await criarConexao(k, alvo.value, desc.value)) desenhar(); } }, '+ Conectar')));
   };
   desenhar();
@@ -2005,8 +2089,9 @@ function secaoConexoes(tipo, id) {
 
 function abrirPessoa(id, preset = {}) {
   const existente = id ? pessoaDe(id) : null;
+  const linhaPadrao = preset.eixo_id || (podeLinha(dados.eixos[0] && dados.eixos[0].id) ? dados.eixos[0].id : (linhasEditaveis()[0] || {}).id) || null;
   const p = existente ? { ...existente } : {
-    id: uid('p'), nome: '', eixo_id: preset.eixo_id || (dados.eixos[0] && dados.eixos[0].id) || null,
+    id: uid('p'), nome: '', eixo_id: linhaPadrao,
     superior_id: null, papel: 'equipe', formacao: '', experiencia: '',
   };
   if (!existente && preset.eixo_id) {
@@ -2014,6 +2099,10 @@ function abrirPessoa(id, preset = {}) {
     p.superior_id = preset.superior_id || (ref ? ref.id : null);
   }
   const eixo = eixoDe(p.eixo_id);
+  // o que esta pessoa (usuária) pode fazer nesta ficha
+  const editaPosicao = existente ? podePosicao(existente) : podeIncluirPessoa();
+  const editaFicha = existente ? podeEditarPessoa(existente) : editaPosicao;
+  const propria = !!existente && existente.id === acesso.pessoa_id;
 
   const formacao = h('textarea', { rows: 3, placeholder: 'Ex.: Graduação em Saúde Coletiva (UnB); mestrado em…' });
   formacao.value = p.formacao || '';
@@ -2021,10 +2110,16 @@ function abrirPessoa(id, preset = {}) {
   experiencia.value = p.experiencia || '';
   const ctis = h('textarea', { rows: 3, placeholder: 'Atuação na CTIS' });
   ctis.value = p.atuacao_ctis || '';
+  const competencias = h('input', { type: 'text', placeholder: 'Ex.: geoprocessamento, educação popular, Python', value: (p.competencias || []).join(', ') });
+  const lattes = h('input', { type: 'url', placeholder: 'http://lattes.cnpq.br/…', value: p.lattes || '' });
+  const orcid = h('input', { type: 'text', placeholder: '0000-0000-0000-0000', value: p.orcid || '' });
   const nome = h('input', { type: 'text', value: p.nome || '', required: true, placeholder: 'Nome' });
   const selEixo = seletorEixo(p.eixo_id);
+  if (comPerfis() && !ehGestor()) { // referência só põe gente nas próprias linhas
+    [...selEixo.options].forEach((o) => { if (o.value !== (p.eixo_id || '') && !podeLinha(o.value)) o.disabled = true; });
+  }
   const selPapel = h('select', {},
-    h('option', { value: 'coordenacao', selected: p.papel === 'coordenacao' }, 'Coordenação geral (centro da mandala)'),
+    h('option', { value: 'coordenacao', selected: p.papel === 'coordenacao', disabled: !ehGestor() && p.papel !== 'coordenacao' }, 'Coordenação geral (centro da mandala)'),
     h('option', { value: 'referencia', selected: p.papel === 'referencia' }, 'Referência da linha'),
     h('option', { value: 'equipe', selected: !ehLider(p) }, 'Equipe'));
   const selSuperior = h('select', {});
@@ -2039,19 +2134,29 @@ function abrirPessoa(id, preset = {}) {
   preencherSuperior();
   selEixo.addEventListener('change', () => { selSuperior.value = ''; preencherSuperior(); });
 
+  const perfilEstruturado = temCampo('competencias');
+  const secFicha = h('div', { class: 'secao destaque' },
+    h('h3', { text: propria ? 'Minha ficha' : 'Ficha' }),
+    campo('Formação', formacao),
+    campo('Habilidades e competências', experiencia),
+    perfilEstruturado ? campo('Competências-chave', competencias, 'Palavras-chave separadas por vírgula: ajudam a encontrar quem sabe o quê') : null,
+    temCampoCtis() ? campo('Atuação CTIS', ctis) : null,
+    perfilEstruturado ? h('div', { class: 'grade-2' }, campo('Currículo Lattes', lattes), campo('ORCID', orcid)) : null);
+  const secPosicao = h('div', { class: 'secao' },
+    h('h3', { text: 'Posição no organograma' }),
+    h('div', { class: 'grade-2' },
+      campo('Nome', nome),
+      campo('Linha de atuação', selEixo),
+      campo('Responde a', selSuperior, 'Define o subnível no mapa'),
+      campo('Papel', selPapel)),
+    !editaPosicao && editaFicha ? h('p', { class: 'sutil', text: 'A posição no organograma é definida pela referência da linha ou pela coordenação.' }) : null);
+  const travar = (sec) => sec.querySelectorAll('input, textarea, select').forEach((c) => { c.disabled = true; });
+  if (!editaFicha) travar(secFicha);
+  if (!editaPosicao) travar(secPosicao);
+
   const corpo = h('div', { class: 'ficha' },
-    h('div', { class: 'secao destaque' },
-      h('h3', { text: 'Ficha' }),
-      campo('Formação', formacao),
-      campo('Habilidades e competências', experiencia),
-      temCampoCtis() ? campo('Atuação CTIS', ctis) : null),
-    h('div', { class: 'secao' },
-      h('h3', { text: 'Posição no organograma' }),
-      h('div', { class: 'grade-2' },
-        campo('Nome', nome),
-        campo('Linha de atuação', selEixo),
-        campo('Responde a', selSuperior, 'Define o subnível no mapa'),
-        campo('Papel', selPapel))),
+    !editaFicha ? h('p', { class: 'aviso-leitura', text: 'Somente leitura: esta ficha é editada pela referência da linha ou pela coordenação.' }) : null,
+    secFicha, secPosicao,
     existente ? secaoConexoes('pessoa', p.id) : h('p', { class: 'sutil', text: 'Salve a pessoa para poder adicionar conexões.' }));
 
   const salvar = async () => {
@@ -2062,6 +2167,11 @@ function abrirPessoa(id, preset = {}) {
       formacao: formacao.value, experiencia: experiencia.value,
     };
     if (temCampoCtis()) linha.atuacao_ctis = ctis.value;
+    if (perfilEstruturado) {
+      linha.competencias = [...new Set(competencias.value.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))];
+      linha.lattes = lattes.value.trim();
+      linha.orcid = orcid.value.trim();
+    }
     if (await salvarEAtualizar(() => store.salvar('pessoas', linha), existente ? 'Ficha salva' : 'Pessoa adicionada')) {
       if (existente) m.fechar(); else abrirPessoa(linha.id);
     }
@@ -2088,10 +2198,10 @@ function abrirPessoa(id, preset = {}) {
     nomeIcone: eixo ? eixo.icone : null,
     corpo,
     rodape: [
-      existente ? h('button', { type: 'button', class: 'btn btn-perigo', onclick: excluir }, 'Excluir') : null,
+      existente && editaPosicao ? h('button', { type: 'button', class: 'btn btn-perigo', onclick: excluir }, 'Excluir') : null,
       h('span', { class: 'espaco' }),
-      h('button', { type: 'button', class: 'btn', onclick: () => m.fechar() }, 'Cancelar'),
-      h('button', { type: 'button', class: 'btn btn-primario', onclick: salvar }, existente ? 'Salvar ficha' : 'Adicionar pessoa'),
+      h('button', { type: 'button', class: 'btn', onclick: () => m.fechar() }, editaFicha ? 'Cancelar' : 'Fechar'),
+      editaFicha ? h('button', { type: 'button', class: 'btn btn-primario', onclick: salvar }, existente ? 'Salvar ficha' : 'Adicionar pessoa') : null,
     ],
   });
   if (!existente) nome.focus();
@@ -2127,8 +2237,11 @@ function abrirEixo(id) {
   const etapas = dados.fluxo_etapas.filter((f) => f.eixo_ids.includes(e.id));
   const ordemEtapa = (f) => dados.fluxo_etapas.indexOf(f) + 1;
   const listaProjetos = (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const edita = podeLinha(e.id);
+  if (!edita) [nome, descritivo, projetos].forEach((c) => { c.disabled = true; });
 
   const corpo = h('div', { class: 'ficha' },
+    !edita ? h('p', { class: 'aviso-leitura', text: 'Somente leitura: esta linha é editada pela sua referência ou pela coordenação.' }) : null,
     h('div', { class: 'secao destaque' },
       h('h3', { text: 'Informações' }),
       campo('Descritivo', descritivo),
@@ -2136,21 +2249,21 @@ function abrirEixo(id) {
       campo('Produtos', projetos, 'Um produto por linha')),
     h('div', { class: 'secao' },
       h('div', { class: 'secao-cab' }, h('h3', { text: 'Equipe' }),
-        h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa nesta linha')),
+        edita ? h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa nesta linha') : null),
       arvoreEquipe(e.id)),
     h('div', { class: 'secao' },
       h('h3', { text: 'No fluxo metodológico' }),
       etapas.length ? h('div', { class: 'chips' }, etapas.map((f) => h('span', { class: 'chip neutro' }, `Etapa ${ordemEtapa(f)} · ${f.titulo}`)))
         : h('p', { class: 'vazio', text: 'Esta linha ainda não está em nenhuma etapa.' })),
     secaoConexoes('eixo', e.id),
-    h('details', { class: 'secao mais' }, h('summary', {}, 'Renomear linha'), campo('Nome da linha de atuação', nome)));
+    edita ? h('details', { class: 'secao mais' }, h('summary', {}, 'Renomear linha'), campo('Nome da linha de atuação', nome)) : null);
 
   const m = modal({
     titulo: e.nome, subtitulo: 'Linha de atuação', cor: e.cor, nomeIcone: e.icone, corpo, largo: true,
     rodape: [
       h('span', { class: 'espaco' }),
       h('button', { type: 'button', class: 'btn', onclick: () => m.fechar() }, 'Fechar'),
-      h('button', { type: 'button', class: 'btn btn-primario', onclick: async () => {
+      !edita ? null : h('button', { type: 'button', class: 'btn btn-primario', onclick: async () => {
         if (!nome.value.trim()) { aviso('Informe o nome da linha de atuação.', 'erro'); return; }
         if (await salvarEAtualizar(() => store.salvar('eixos', { ...e, nome: nome.value.trim(), descritivo: descritivo.value, projetos: projetos.value }), 'Linha de atuação salva')) m.fechar();
       } }, 'Salvar'),
@@ -2243,36 +2356,132 @@ function abrirFluxo() {
   });
 }
 
-/* ---------- usuários autorizados ---------- */
+/* ---------- trilha de auditoria ---------- */
+
+const CAMPOS_AUDITORIA = {
+  nome: 'nome', eixo_id: 'linha', superior_id: 'a quem responde', papel: 'papel', formacao: 'formação',
+  experiencia: 'habilidades', atuacao_ctis: 'atuação CTIS', competencias: 'competências', lattes: 'Lattes', orcid: 'ORCID',
+  descritivo: 'descritivo', projetos: 'produtos', cor: 'cor', ordem: 'ordem', titulo: 'título', descricao: 'descrição',
+  eixo_ids: 'linhas da etapa', perfil: 'perfil', linhas: 'linhas que gere', pessoa_id: 'pessoa vinculada',
+};
+const fmtQuando = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+
+function descreverAuditoria(a) {
+  const reg = a.depois && a.depois.nome ? a.depois : (a.antes || {});
+  const atual = a.tabela === 'pessoas' ? pessoaDe(a.registro_id) : a.tabela === 'eixos' ? eixoDe(a.registro_id)
+    : a.tabela === 'fluxo_etapas' ? dados.fluxo_etapas.find((f) => f.id === a.registro_id) : null;
+  const nome = (atual && (atual.nome || atual.titulo)) || reg.nome || reg.titulo || a.registro_id || '';
+  const so = (k) => a.operacao === 'update' && Object.keys(a.depois || {}).join() === k;
+  if (a.tabela === 'autorizados' && so('privacidade_ciente_em')) return { oque: 'registrou ciência do aviso de privacidade', campos: [] };
+  const verbo = { insert: 'incluiu', update: 'alterou', delete: 'excluiu' }[a.operacao] || a.operacao;
+  const campos = a.operacao === 'update' ? Object.keys(a.depois || {}).map((k) => CAMPOS_AUDITORIA[k] || k) : [];
+  const oque = {
+    pessoas: `${verbo === 'alterou' ? 'alterou a ficha de' : verbo} ${nome}`,
+    eixos: `${verbo} a linha ${nome}`,
+    conexoes: `${verbo === 'incluiu' ? 'criou' : verbo === 'excluiu' ? 'removeu' : 'alterou'} uma conexão`,
+    fluxo_etapas: `${verbo} a etapa do fluxo “${nome}”`,
+    autorizados: `${verbo} o acesso de ${a.registro_id}`,
+  }[a.tabela] || `${verbo} ${a.tabela}`;
+  return { oque, campos };
+}
+
+function listaAuditoria({ eixoId = null, limite = 200, compacta = false } = {}) {
+  const caixa = h('div', { class: 'auditoria' }, h('p', { class: 'sutil', text: 'Carregando…' }));
+  store.listarAuditoria({ eixoId, limite }).then((lista) => {
+    if (!lista.length) { caixa.replaceChildren(h('p', { class: 'vazio', text: 'Nenhuma alteração registrada ainda.' })); return; }
+    caixa.replaceChildren(h('ol', { class: `lista-auditoria${compacta ? ' compacta' : ''}` }, ...lista.map((a) => {
+      const { oque, campos } = descreverAuditoria(a);
+      return h('li', {},
+        h('div', { class: 'aud-linha' }, h('strong', { text: a.quem === 'sistema' ? 'Sistema' : a.quem }), ` ${oque}`),
+        campos.length ? h('div', { class: 'aud-campos', text: campos.join(' · ') }) : null,
+        h('time', { datetime: a.quando, text: fmtQuando.format(new Date(a.quando)) }));
+    })));
+  }).catch((e) => { caixa.replaceChildren(h('p', { class: 'vazio', text: `Não foi possível carregar: ${e.message}` })); });
+  return caixa;
+}
+
+function abrirHistorico() {
+  modal({ titulo: 'Histórico de alterações', subtitulo: 'Quem mudou o quê e quando (últimas 200)', nomeIcone: 'historico', largo: true,
+    corpo: h('div', { class: 'ficha' }, listaAuditoria({ limite: 200 })) });
+}
+
+/* ---------- acessos e perfis ---------- */
 
 async function abrirUsuarios() {
   const corpo = h('div', { class: 'ficha' });
+  const seletorPerfil = (valor) => h('select', { 'aria-label': 'Perfil' }, ...PERFIS.map(([id, rot]) => h('option', { value: id, selected: id === valor }, rot)));
+  const seletorPessoa = (valor) => h('select', { 'aria-label': 'Pessoa no organograma' },
+    h('option', { value: '' }, '— não vinculada'),
+    ...dados.pessoas.map((x) => h('option', { value: x.id, selected: x.id === valor }, `${x.nome}${eixoDe(x.eixo_id) ? ' · ' + eixoDe(x.eixo_id).nome : ''}`)));
+  const caixasLinhas = (marcadas) => h('div', { class: 'linhas-perfil' }, ...dados.eixos.map((e) =>
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', value: e.id, checked: marcadas.includes(e.id) }), h('i', { class: 'ponto', style: `background:${e.cor}` }), h('span', { text: e.nome }))));
+  const editor = (u, novo) => {
+    const email = h('input', { type: 'email', value: u.email || '', placeholder: 'email@fiocruz.br', 'aria-label': 'E-mail', disabled: !novo });
+    const nomeU = h('input', { type: 'text', value: u.nome || '', placeholder: 'Nome (opcional)', 'aria-label': 'Nome' });
+    const perfil = seletorPerfil(u.perfil || 'membro');
+    const pessoa = seletorPessoa(u.pessoa_id);
+    const linhas = caixasLinhas(u.linhas || []);
+    const mostrarLinhas = () => { linhas.hidden = perfil.value !== 'referencia'; };
+    perfil.addEventListener('change', () => {
+      mostrarLinhas();
+      if (perfil.value === 'referencia' && pessoa.value && !linhas.querySelector('input:checked')) { // sugere a linha da pessoa
+        const ps = pessoaDe(pessoa.value); const cx = ps && linhas.querySelector(`input[value="${ps.eixo_id}"]`); if (cx) cx.checked = true;
+      }
+    });
+    mostrarLinhas();
+    const eu = usuario && u.email === (usuario.email || '').toLowerCase();
+    const salvar = async () => {
+      if (!email.value.includes('@')) { aviso('Informe um e-mail válido.', 'erro'); return; }
+      const sel = [...linhas.querySelectorAll('input:checked')].map((c) => c.value);
+      if (perfil.value === 'referencia' && !sel.length) { aviso('Escolha ao menos uma linha para a referência.', 'erro'); return; }
+      if (eu && perfil.value !== 'admin' && !confirm('Você vai tirar o seu próprio perfil de administração. Continuar?')) return;
+      try {
+        await store.salvarUsuario({ email: email.value, nome: nomeU.value, perfil: perfil.value, linhas: sel, pessoa_id: pessoa.value });
+        aviso(novo ? 'Acesso criado' : 'Acesso atualizado'); desenhar();
+      } catch (e) { erro(e); }
+    };
+    return h('div', { class: `acesso-item${novo ? ' novo' : ''}` },
+      h('div', { class: 'grade-2' }, campo('E-mail', email), campo('Nome', nomeU), campo('Perfil', perfil, (PERFIS.find(([k]) => k === perfil.value) || [])[2]), campo('Pessoa no organograma', pessoa, 'Permite editar a própria ficha')),
+      linhas,
+      h('div', { class: 'acesso-acoes' },
+        !novo && !eu ? h('button', { type: 'button', class: 'btn btn-peq btn-perigo', onclick: async () => {
+          if (!confirm(`Remover o acesso de ${u.email}? A pessoa não conseguirá mais entrar.`)) return;
+          try { await store.removerUsuario(u.email); aviso('Acesso removido'); desenhar(); } catch (e) { erro(e); }
+        } }, 'Remover acesso') : null,
+        eu ? h('small', { class: 'sutil', text: 'você' }) : null,
+        h('span', { class: 'espaco' }),
+        h('button', { type: 'button', class: 'btn btn-peq btn-primario', onclick: salvar }, novo ? '+ Dar acesso' : 'Salvar')));
+  };
   const desenhar = async () => {
     let lista = [];
     try { lista = await store.listarUsuarios(); } catch (e) { erro(e); }
-    const email = h('input', { type: 'email', placeholder: 'email@exemplo.org', 'aria-label': 'E-mail a autorizar' });
-    const admin = h('input', { type: 'checkbox' });
+    const filtro = h('input', { type: 'search', class: 'busca-equipe', placeholder: 'Filtrar por e-mail, nome ou perfil', 'aria-label': 'Filtrar acessos' });
+    const itens = lista.map((u) => {
+      const d = h('details', { class: 'acesso', 'data-busca': normalizar([u.email, u.nome, nomePerfil(u.perfil), ...(u.linhas || []).map((l) => (eixoDe(l) || {}).nome)].join(' ')) },
+        h('summary', {},
+          h('span', { class: 'acesso-email', text: u.email }),
+          u.nome ? h('span', { class: 'sutil', text: u.nome }) : null,
+          h('span', { class: `selo perfil-${u.perfil}`, text: nomePerfil(u.perfil) }),
+          u.perfil === 'referencia' ? h('span', { class: 'sutil', text: (u.linhas || []).map((l) => (eixoDe(l) || {}).nome || l).join(', ') }) : null,
+          u.privacidade_ciente_em ? null : h('span', { class: 'sutil', text: '· ainda não entrou' })),
+        editor(u, false));
+      return d;
+    });
+    filtro.addEventListener('input', () => {
+      const termos = normalizar(filtro.value).split(/\s+/).filter(Boolean);
+      itens.forEach((d) => { d.hidden = !termos.every((x) => d.dataset.busca.includes(x)); });
+    });
     corpo.replaceChildren(
       h('div', { class: 'secao destaque' },
-        h('h3', { text: 'Autorizar novo e-mail' }),
-        h('div', { class: 'con-nova' }, email,
-          h('label', { class: 'check' }, admin, h('span', { text: 'Administrador' })),
-          h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: async () => {
-            if (!email.value.includes('@')) { aviso('Informe um e-mail válido.', 'erro'); return; }
-            try { await store.adicionarUsuario(email.value, admin.checked); aviso('E-mail autorizado'); desenhar(); } catch (e) { erro(e); }
-          } }, '+ Autorizar')),
-        h('p', { class: 'sutil', text: 'A pessoa entra com o próprio e-mail e recebe um link de acesso.' })),
+        h('h3', { text: 'Dar acesso a uma pessoa' }),
+        h('p', { class: 'sutil', text: 'A pessoa entra com o próprio e-mail, recebe um link de acesso e vê o aviso de privacidade no primeiro acesso.' }),
+        editor({ perfil: 'membro' }, true)),
       h('div', { class: 'secao' },
-        h('h3', { text: `Pessoas autorizadas (${lista.length})` }),
-        h('ul', { class: 'con-lista' }, lista.map((u) => h('li', { class: 'con-linha' },
-          h('span', { class: 'con-nome' }, u.email, u.admin ? h('small', { class: 'selo', text: 'admin' }) : null),
-          (usuario && u.email === (usuario.email || '').toLowerCase()) ? h('small', { class: 'sutil', text: 'você' })
-            : h('button', { type: 'button', class: 'btn-icone perigo', 'aria-label': `Remover ${u.email}`, html: icone('lixo', 16), onclick: async () => {
-              if (!confirm(`Remover o acesso de ${u.email}?`)) return;
-              try { await store.removerUsuario(u.email); aviso('Acesso removido'); desenhar(); } catch (e) { erro(e); }
-            } }))))));
+        h('div', { class: 'secao-cab' }, h('h3', { text: `Pessoas com acesso (${lista.length})` }), filtro),
+        h('ul', { class: 'legenda-perfis' }, ...PERFIS.map(([id, rot, desc]) => h('li', {}, h('span', { class: `selo perfil-${id}`, text: rot }), ` ${desc}`))),
+        h('div', { class: 'lista-acessos' }, ...itens)));
   };
-  modal({ titulo: 'Usuários autorizados', nomeIcone: 'usuarios', corpo });
+  modal({ titulo: 'Acessos e perfis', subtitulo: 'Quem entra e o que pode editar', nomeIcone: 'usuarios', corpo, largo: true });
   await desenhar();
 }
 

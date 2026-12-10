@@ -608,3 +608,47 @@ label.leg-item { cursor: pointer; }
 /* rodapé */
 .rodape { margin: 0 24px 24px; padding: 14px 4px 0; border-top: 1px solid var(--linha); color: var(--sutil); font-size: 13px; text-align: center; }
 @media (max-width: 860px) { .rodape { margin: 0 12px 16px; font-size: 12px; } }
+
+/* ---------- Fase 1: login com perfis, privacidade e auditoria ---------- */
+.topo .acoes .usuario { background: #fff; border: 1px solid #E2E6ED; border-radius: 13px; padding: 4px 4px 4px 12px; box-shadow: 0 6px 16px rgba(14, 40, 80, .09); }
+.topo .acoes .usuario .btn { min-height: 40px; box-shadow: none; border: 0; padding: 8px 10px; }
+.usuario .email { display: flex; flex-direction: column; line-height: 1.2; }
+.usuario .email > span { overflow: hidden; text-overflow: ellipsis; }
+.perfil-selo { font-size: 11px; font-weight: 700; color: var(--azul); }
+.rodape .link { margin-left: 12px; font-size: inherit; }
+.aviso-priv { text-align: left; font-size: 13.5px; line-height: 1.5; max-height: 46vh; overflow: auto; padding-right: 4px; }
+.aviso-priv h3 { font-size: 13px; margin: 12px 0 2px; color: var(--azul); }
+.aviso-priv p { margin: 0 0 6px; }
+.cartao-login:has(.aviso-priv) { width: min(560px, 100%); }
+.check.ciente { text-align: left; align-items: flex-start; font-size: 13.5px; }
+.check.ciente input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--azul); }
+.aviso-leitura { margin: 0; padding: 8px 12px; border-radius: 10px; background: #F2F4F8; color: var(--sutil); font-size: 13px; }
+.ficha :is(input, textarea, select):disabled { background: #F7F8FA; color: #3a4252; cursor: default; }
+.lista-auditoria { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.lista-auditoria li { padding: 8px 0; border-bottom: 1px solid #EEF0F4; display: grid; gap: 2px; font-size: 13px; }
+.lista-auditoria li:last-child { border-bottom: 0; }
+.lista-auditoria time { font-size: 11.5px; color: var(--sutil); }
+.aud-campos { font-size: 12px; color: var(--sutil); }
+.lista-auditoria.compacta { max-height: 320px; overflow: auto; }
+.lista-acessos { display: flex; flex-direction: column; gap: 6px; }
+.acesso { border: 1px solid #E5E8EE; border-radius: 12px; background: #fff; }
+.acesso > summary { cursor: pointer; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding: 10px 12px; font-size: 13.5px; }
+.acesso-email { font-weight: 600; }
+.acesso[open] > summary { border-bottom: 1px solid #EEF0F4; }
+.acesso-item { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.acesso-item.novo { padding: 0; }
+.acesso-acoes { display: flex; align-items: center; gap: 8px; }
+.linhas-perfil { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 10px; background: #F7F8FA; border-radius: 10px; }
+.linhas-perfil .ponto { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.legenda-perfis { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 4px; font-size: 12.5px; color: var(--sutil); }
+.selo.perfil-admin { background: #0E3F8C; color: #fff; }
+.selo.perfil-coordenacao { background: #E3ECFA; color: #0E3F8C; }
+.selo.perfil-referencia { background: #E5F4EC; color: #1E6B45; }
+.selo.perfil-membro { background: #FFF4D6; color: #8A5A00; }
+.selo.perfil-leitor { background: #EEF0F4; color: #586174; }
+.linhas-perfil[hidden] { display: none; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+@media (min-width: 861px) and (max-width: 1340px) {
+  .topo .acoes.compacta > .btn .txt, .topo .acoes.compacta .usuario .email { display: none; }
+  .topo .acoes.compacta > .btn { padding: 10px 14px; }
+}
