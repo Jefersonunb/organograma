@@ -1,5 +1,5 @@
 import { SEED } from '../data/seed.js';
-import { criarStore } from './store.js?v=3';
+import { criarStore } from './store.js?v=4';
 import { icone, ICONES } from './icones.js?v=4';
 
 const $app = document.getElementById('app');
@@ -252,6 +252,34 @@ const linhasEditaveis = () => dados.eixos.filter((e) => podeLinha(e.id));
 const minhaFicha = () => (acesso.pessoa_id ? pessoaDe(acesso.pessoa_id) : null);
 const temCampo = (col) => store.demo || dados.pessoas.some((p) => Object.prototype.hasOwnProperty.call(p, col));
 
+/* ---------- Fase 2: projetos, prazos, produtos e arquivos ---------- */
+const temFase2 = () => Array.isArray(dados.projetos) && Array.isArray(dados.produtos);
+const SITUACOES_PROJETO = [['planejado', 'Planejado'], ['em_andamento', 'Em andamento'], ['pausado', 'Pausado'], ['concluido', 'Concluído'], ['cancelado', 'Cancelado']];
+const TIPOS_PRODUTO = [['software', 'Software ou sistema'], ['metodologia', 'Metodologia'], ['tecnologia_social', 'Tecnologia social'], ['processo', 'Processo'],
+  ['publicacao', 'Publicação'], ['curso', 'Curso ou material formativo'], ['dados', 'Base de dados ou painel'], ['evento', 'Evento'], ['outro', 'Outro']];
+const SITUACOES_PRODUTO = [['ideia', 'Ideia'], ['em_desenvolvimento', 'Em desenvolvimento'], ['em_validacao', 'Em validação'], ['entregue', 'Entregue'], ['descontinuado', 'Descontinuado']];
+// Escala de maturidade tecnológica (TRL, ABNT NBR ISO 16290)
+const TRL = ['', 'Princípios básicos observados', 'Conceito tecnológico formulado', 'Prova de conceito', 'Validado em laboratório',
+  'Validado em ambiente relevante', 'Demonstrado em ambiente relevante', 'Demonstrado em ambiente real', 'Sistema completo e qualificado', 'Em uso, comprovado em operação'];
+const rotuloDe = (lista, id) => (lista.find(([k]) => k === id) || [id, id || ''])[1];
+const fmtData = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const dataBR = (iso) => (iso ? fmtData.format(new Date(`${iso}T00:00:00Z`)) : '');
+const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const diasAte = (iso) => Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.parse(`${hojeISO()}T00:00:00Z`)) / 86400000);
+function quandoRelativo(iso) {
+  const d = diasAte(iso);
+  if (d === 0) return 'hoje';
+  if (d === 1) return 'amanhã';
+  if (d > 1) return `em ${d} dias`;
+  return d === -1 ? 'atrasado há 1 dia' : `atrasado há ${-d} dias`;
+}
+const tamanhoArq = (n) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1).replace('.', ',')} MB`);
+const ehLinkSeguro = (u) => /^https?:\/\/\S+$/i.test((u || '').trim());
+function nomesDosProdutos(e) {
+  if (temFase2()) return dados.produtos.filter((x) => x.eixo_id === e.id).map((x) => x.nome);
+  return (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
+}
+
 /* ---------- dados ---------- */
 
 async function recarregar() {
@@ -261,6 +289,11 @@ async function recarregar() {
   d.conexoes = d.conexoes || [];
   d.fluxo_etapas = (d.fluxo_etapas || []).map((f) => ({ ...f, eixo_ids: Array.isArray(f.eixo_ids) ? f.eixo_ids : [] }))
     .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  ['projetos', 'marcos', 'produtos', 'arquivos'].forEach((k) => { if (!Array.isArray(d[k])) d[k] = null; });
+  if (d.marcos) d.marcos.sort((a, b) => (a.data || '').localeCompare(b.data || ''));
+  if (d.produtos) d.produtos.sort((a, b) => (a.ordem || 0) - (b.ordem || 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  if (d.projetos) d.projetos.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
+  if (d.arquivos) d.arquivos.sort((a, b) => (b.enviado_em || '').localeCompare(a.enviado_em || ''));
   dados = d;
 }
 
@@ -382,7 +415,7 @@ function renderPaginaLinha() {
   const raizes = ordenar(membros.filter((p) => !p.superior_id || !ids.has(p.superior_id) || p.superior_id === p.id));
   const referencias = membros.filter(ehLider);
   const subequipes = membros.filter((p) => filhosDe(p.id).length > 0);
-  const produtos = (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
+  const produtos = nomesDosProdutos(e);
   const pct = `${fmtPct.format(total ? (membros.length / total) * 100 : 0)}%`;
   const edita = podeLinha(e.id);
   const btnEditar = (rot = 'Editar') => (edita ? [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirEixo(e.id) }, rot)] : []);
@@ -491,10 +524,15 @@ function renderPaginaLinha() {
   // ---- atividade recente (trilha de auditoria): só para quem gere a linha
   const atividade = comPerfis() && edita ? cartao('Atividade recente', { icone: 'historico' }, listaAuditoria({ eixoId: e.id, limite: 15, compacta: true })) : null;
 
-  // ---- seções a construir
-  const projetos = cartao('Projetos', { icone: 'fluxo' }, emConstrucao('Projetos da linha, com responsáveis, situação e equipe envolvida.'));
-  const prazos = cartao('Prazos', { icone: 'ciclo' }, emConstrucao('Marcos e entregas com datas, para acompanhar o que vence a seguir.'));
-  const arquivos = cartao('Arquivos', { icone: 'subir' }, emConstrucao('Documentos, relatórios e materiais da linha, reunidos num só lugar.'));
+  // ---- projetos, prazos, produtos e arquivos (Fase 2; sem a migração, ficam "em construção")
+  const f2 = temFase2();
+  const projetos = f2 ? cartaoProjetos(e, edita)
+    : cartao('Projetos', { icone: 'fluxo' }, emConstrucao('Projetos da linha, com responsáveis, situação e equipe envolvida.'));
+  const prazos = f2 ? cartaoPrazos(e, edita)
+    : cartao('Prazos', { icone: 'ciclo' }, emConstrucao('Marcos e entregas com datas, para acompanhar o que vence a seguir.'));
+  const arquivos = f2 ? cartaoArquivos(e, edita)
+    : cartao('Arquivos', { icone: 'subir' }, emConstrucao('Documentos, relatórios e materiais da linha, reunidos num só lugar.'));
+  const produtosCartao = f2 ? cartaoProdutosF2(e, edita) : cartaoProdutos;
 
   // ---- conexões
   const cartaoConexoes = cartao('Conexões', { icone: 'link' },
@@ -505,9 +543,319 @@ function renderPaginaLinha() {
 
   $app.replaceChildren(topo,
     h('main', { class: 'pagina-linha', style: `--cor-linha:${e.cor}` },
-      h('div', { class: 'col-principal' }, visao, sobre, equipe),
-      h('div', { class: 'col-lateral' }, cartaoProdutos, atividade, projetos, prazos, arquivos, cartaoConexoes)),
+      f2 ? h('div', { class: 'col-principal' }, visao, sobre, projetos, equipe) : h('div', { class: 'col-principal' }, visao, sobre, equipe),
+      f2 ? h('div', { class: 'col-lateral' }, prazos, produtosCartao, arquivos, atividade, cartaoConexoes)
+        : h('div', { class: 'col-lateral' }, cartaoProdutos, atividade, projetos, prazos, arquivos, cartaoConexoes)),
     rodape);
+}
+
+/* ---------- Fase 2: cartões da página da linha ---------- */
+
+function chipSituacao(lista, id, classe = '') {
+  return h('span', { class: `chip-sit sit-${id} ${classe}`, text: rotuloDe(lista, id) });
+}
+function seloTrl(n) {
+  return n ? h('span', { class: 'selo-trl', title: `TRL ${n}: ${TRL[n]}`, text: `TRL ${n}` }) : null;
+}
+function nomePessoa(id) { const p = pessoaDe(id); return p ? p.nome : ''; }
+
+function cartaoProjetos(e, edita) {
+  const lista = dados.projetos.filter((x) => x.eixo_id === e.id || (x.linhas || []).includes(e.id));
+  const ativos = lista.filter((x) => !['concluido', 'cancelado'].includes(x.situacao));
+  const encerrados = lista.filter((x) => ['concluido', 'cancelado'].includes(x.situacao));
+  const item = (pj) => {
+    const ms = dados.marcos.filter((m) => m.projeto_id === pj.id);
+    const feitos = ms.filter((m) => m.concluido).length;
+    const proximo = ms.find((m) => !m.concluido);
+    const outra = pj.eixo_id !== e.id ? eixoDe(pj.eixo_id) : null;
+    return h('li', { class: 'projeto' },
+      h('button', { type: 'button', class: 'projeto-cab', onclick: () => abrirProjeto(pj.id) },
+        h('strong', { text: pj.titulo }), chipSituacao(SITUACOES_PROJETO, pj.situacao)),
+      h('div', { class: 'projeto-meta' },
+        pj.responsavel_id ? h('span', { text: `Responsável: ${nomePessoa(pj.responsavel_id)}` }) : null,
+        pj.inicio || pj.fim ? h('span', { text: `${dataBR(pj.inicio) || '…'} a ${dataBR(pj.fim) || '…'}` }) : null,
+        (pj.participantes || []).length ? h('span', { text: `${pj.participantes.length} ${pj.participantes.length === 1 ? 'participante' : 'participantes'}` }) : null,
+        outra ? h('span', { text: `Liderado por ${outra.nome}` }) : null),
+      ms.length ? h('div', { class: 'projeto-prog', title: `${feitos} de ${ms.length} marcos concluídos` },
+        h('i', { class: 'barra-perfis' }, h('i', { style: `width:${Math.round((feitos / ms.length) * 100)}%;background:${e.cor}` })),
+        h('small', { text: `${feitos}/${ms.length} marcos${proximo ? ` · próximo: ${proximo.titulo} (${dataBR(proximo.data)})` : ''}` })) : null);
+  };
+  return cartao(`Projetos (${lista.length})`, { icone: 'fluxo', acoes: edita ? [h('button', { type: 'button', class: 'btn btn-peq btn-primario', onclick: () => abrirProjeto(null, { eixo_id: e.id }) }, '+ Projeto')] : [] },
+    ativos.length ? h('ul', { class: 'lista-projetos' }, ...ativos.map(item))
+      : h('p', { class: 'vazio', text: edita ? 'Nenhum projeto em andamento. Clique em + Projeto para cadastrar.' : 'Nenhum projeto em andamento.' }),
+    encerrados.length ? h('details', { class: 'encerrados' }, h('summary', {}, `Concluídos e cancelados (${encerrados.length})`),
+      h('ul', { class: 'lista-projetos' }, ...encerrados.map(item))) : null);
+}
+
+function cartaoPrazos(e, edita) {
+  const ms = dados.marcos.filter((m) => m.eixo_id === e.id);
+  const pendentes = ms.filter((m) => !m.concluido);
+  const feitos = ms.filter((m) => m.concluido).sort((a, b) => (b.concluido_em || '').localeCompare(a.concluido_em || ''));
+  const item = (m) => {
+    const d = diasAte(m.data);
+    const classe = m.concluido ? 'feito' : d < 0 ? 'atrasado' : d <= 7 ? 'perto' : '';
+    const pj = m.projeto_id ? dados.projetos.find((x) => x.id === m.projeto_id) : null;
+    const marcar = h('input', { type: 'checkbox', checked: m.concluido, disabled: !edita, 'aria-label': `Marcar "${m.titulo}" como concluído`,
+      onchange: (ev) => salvarEAtualizar(() => store.salvar('marcos', { id: m.id, concluido: ev.target.checked }), ev.target.checked ? 'Prazo concluído' : 'Prazo reaberto') });
+    return h('li', { class: `prazo ${classe}` }, marcar,
+      h('div', { class: 'prazo-txt' },
+        h('button', { type: 'button', class: 'link', onclick: () => abrirMarco(m.id) }, m.titulo),
+        h('small', { text: [dataBR(m.data), m.concluido ? 'concluído' : quandoRelativo(m.data), pj ? pj.titulo : '', m.responsavel_id ? nomePessoa(m.responsavel_id) : ''].filter(Boolean).join(' · ') })));
+  };
+  return cartao(`Prazos (${pendentes.length})`, { icone: 'ciclo', acoes: edita ? [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirMarco(null, { eixo_id: e.id }) }, '+ Prazo')] : [] },
+    pendentes.length ? h('ul', { class: 'lista-prazos' }, ...pendentes.map(item)) : h('p', { class: 'vazio', text: 'Nenhum prazo em aberto.' }),
+    feitos.length ? h('details', { class: 'encerrados' }, h('summary', {}, `Concluídos (${feitos.length})`), h('ul', { class: 'lista-prazos' }, ...feitos.slice(0, 20).map(item))) : null);
+}
+
+function cartaoProdutosF2(e, edita) {
+  const lista = dados.produtos.filter((x) => x.eixo_id === e.id);
+  return cartao(`Produtos (${lista.length})`, { icone: 'link', acoes: edita ? [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirProduto(null, { eixo_id: e.id }) }, '+ Produto')] : [] },
+    lista.length ? h('ul', { class: 'lista-produtos f2' }, ...lista.map((x) => h('li', {},
+      h('button', { type: 'button', class: 'produto', onclick: () => abrirProduto(x.id) },
+        h('span', { class: 'produto-nome', text: x.nome }),
+        h('span', { class: 'produto-meta' }, h('small', { text: rotuloDe(TIPOS_PRODUTO, x.tipo) }), seloTrl(x.trl), chipSituacao(SITUACOES_PRODUTO, x.situacao, 'peq')))))) 
+      : h('p', { class: 'vazio', text: edita ? 'Nenhum produto cadastrado. Clique em + Produto.' : 'Nenhum produto cadastrado.' }));
+}
+
+function cartaoArquivos(e, edita) {
+  const lista = dados.arquivos.filter((x) => x.eixo_id === e.id);
+  return cartao(`Arquivos (${lista.length})`, { icone: 'subir', acoes: edita ? [h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirArquivo(null, { eixo_id: e.id }) }, '+ Arquivo')] : [] },
+    lista.length ? h('ul', { class: 'lista-arquivos' }, ...lista.map((a) => h('li', {},
+      h('button', { type: 'button', class: 'arquivo', onclick: () => abrirArquivo(a.id) },
+        h('span', { class: 'arq-ico', html: icone(a.caminho ? 'subir' : 'link', 16) }),
+        h('span', { class: 'arq-txt' }, h('span', { text: a.nome }),
+          h('small', { text: [a.caminho ? tamanhoArq(a.tamanho) : 'link', dataBR((a.enviado_em || '').slice(0, 10)), a.enviado_por].filter(Boolean).join(' · ') }))))))
+      : h('p', { class: 'vazio', text: edita ? 'Nenhum arquivo ainda. Envie documentos ou adicione links (SEI, Drive, site).' : 'Nenhum arquivo ainda.' }));
+}
+
+/* ---------- Fase 2: janelas de edição ---------- */
+
+function opcoes(lista, valor) { return lista.map(([id, rot]) => h('option', { value: id, selected: id === valor }, rot)); }
+function seletorPessoaQualquer(valor, vazio = '— ninguém') {
+  return h('select', {}, h('option', { value: '' }, vazio),
+    ...dados.pessoas.map((x) => h('option', { value: x.id, selected: x.id === valor }, `${x.nome}${eixoDe(x.eixo_id) ? ' · ' + eixoDe(x.eixo_id).nome : ''}`)));
+}
+function seletorProjeto(eixoId, valor) {
+  return h('select', {}, h('option', { value: '' }, '— nenhum'),
+    ...dados.projetos.filter((x) => x.eixo_id === eixoId).map((x) => h('option', { value: x.id, selected: x.id === valor }, x.titulo)));
+}
+function travarSe(cond, ...els) { if (cond) els.forEach((el) => el.querySelectorAll ? el.querySelectorAll('input, textarea, select').forEach((c) => { c.disabled = true; }) : (el.disabled = true)); }
+function rodapeEdicao({ m, existente, edita, salvar, excluir, rotSalvar = 'Salvar' }) {
+  return [
+    existente && edita && excluir ? h('button', { type: 'button', class: 'btn btn-perigo', onclick: excluir }, 'Excluir') : null,
+    h('span', { class: 'espaco' }),
+    h('button', { type: 'button', class: 'btn', onclick: () => m().fechar() }, edita ? 'Cancelar' : 'Fechar'),
+    edita ? h('button', { type: 'button', class: 'btn btn-primario', onclick: salvar }, rotSalvar) : null,
+  ];
+}
+
+function abrirProjeto(id, preset = {}) {
+  const ex = id ? dados.projetos.find((x) => x.id === id) : null;
+  const pj = ex ? { ...ex } : { id: uid('pj'), eixo_id: preset.eixo_id, titulo: '', descricao: '', situacao: 'planejado', responsavel_id: null, participantes: [], linhas: [], inicio: null, fim: null };
+  const e = eixoDe(pj.eixo_id);
+  const edita = podeLinha(pj.eixo_id);
+  const titulo = h('input', { type: 'text', value: pj.titulo, placeholder: 'Nome do projeto' });
+  const descricao = h('textarea', { rows: 4, placeholder: 'Objetivo, público, entregas esperadas' });
+  descricao.value = pj.descricao || '';
+  const situacao = h('select', {}, ...opcoes(SITUACOES_PROJETO, pj.situacao));
+  const resp = seletorPessoaQualquer(pj.responsavel_id);
+  const inicio = h('input', { type: 'date', value: pj.inicio || '' });
+  const fim = h('input', { type: 'date', value: pj.fim || '' });
+  const filtro = h('input', { type: 'search', class: 'busca-equipe', placeholder: 'Filtrar pessoas', 'aria-label': 'Filtrar participantes' });
+  const marcados = new Set(pj.participantes || []);
+  const doTime = (x) => (x.eixo_id === pj.eixo_id ? 0 : 1);
+  const caixas = h('div', { class: 'lista-checks' }, ...dados.pessoas.slice().sort((a, b) => doTime(a) - doTime(b) || a.nome.localeCompare(b.nome, 'pt-BR')).map((x) =>
+    h('label', { class: 'check', 'data-busca': normalizar(`${x.nome} ${(eixoDe(x.eixo_id) || {}).nome || ''}`) },
+      h('input', { type: 'checkbox', value: x.id, checked: marcados.has(x.id) }), h('span', { text: x.nome }),
+      h('small', { class: 'sutil', text: (eixoDe(x.eixo_id) || {}).nome || '' }))));
+  filtro.addEventListener('input', () => {
+    const termos = normalizar(filtro.value).split(/\s+/).filter(Boolean);
+    caixas.querySelectorAll('label').forEach((l) => { l.hidden = !termos.every((x) => l.dataset.busca.includes(x)); });
+  });
+  const linhas = h('div', { class: 'linhas-perfil' }, ...dados.eixos.filter((x) => x.id !== pj.eixo_id).map((x) =>
+    h('label', { class: 'check' }, h('input', { type: 'checkbox', value: x.id, checked: (pj.linhas || []).includes(x.id) }), h('i', { class: 'ponto', style: `background:${x.cor}` }), h('span', { text: x.nome }))));
+
+  // marcos do projeto
+  const secMarcos = h('div', { class: 'secao' });
+  const desenharMarcos = () => {
+    const ms = dados.marcos.filter((m) => m.projeto_id === pj.id);
+    secMarcos.replaceChildren(h('div', { class: 'secao-cab' }, h('h3', { text: `Marcos e prazos (${ms.length})` }),
+      ex && edita ? h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirMarco(null, { eixo_id: pj.eixo_id, projeto_id: pj.id }) }, '+ Prazo') : null),
+    !ex ? h('p', { class: 'sutil', text: 'Salve o projeto para incluir marcos e produtos.' })
+      : ms.length ? h('ul', { class: 'lista-prazos' }, ...ms.map((m) => h('li', { class: `prazo ${m.concluido ? 'feito' : diasAte(m.data) < 0 ? 'atrasado' : ''}` },
+        h('span', { class: 'marca', text: m.concluido ? '✓' : '•' }),
+        h('div', { class: 'prazo-txt' }, h('button', { type: 'button', class: 'link', onclick: () => abrirMarco(m.id) }, m.titulo),
+          h('small', { text: `${dataBR(m.data)} · ${m.concluido ? 'concluído' : quandoRelativo(m.data)}` })))))
+        : h('p', { class: 'vazio', text: 'Nenhum marco ainda.' }));
+  };
+  desenharMarcos();
+  const prods = ex ? dados.produtos.filter((x) => x.projeto_id === pj.id) : [];
+
+  const corpo = h('div', { class: 'ficha' },
+    !edita ? h('p', { class: 'aviso-leitura', text: 'Somente leitura: projetos são editados pela referência da linha ou pela coordenação.' }) : null,
+    h('div', { class: 'secao destaque' },
+      campo('Título', titulo), campo('Descrição', descricao),
+      h('div', { class: 'grade-2' }, campo('Situação', situacao), campo('Responsável', resp), campo('Início', inicio), campo('Fim previsto', fim))),
+    h('div', { class: 'secao' }, h('div', { class: 'secao-cab' }, h('h3', { text: 'Participantes' }), filtro), caixas),
+    h('details', { class: 'secao mais', open: (pj.linhas || []).length > 0 }, h('summary', {}, 'Outras linhas de atuação envolvidas'), linhas),
+    secMarcos,
+    prods.length ? h('div', { class: 'secao' }, h('h3', { text: `Produtos do projeto (${prods.length})` }),
+      h('div', { class: 'chips' }, ...prods.map((x) => h('button', { type: 'button', class: 'chip', style: `--cor:${(e || {}).cor || '#0E3F8C'}`, onclick: () => abrirProduto(x.id) }, x.nome)))) : null);
+  travarSe(!edita, corpo);
+
+  const salvar = async () => {
+    if (!titulo.value.trim()) { aviso('Informe o título do projeto.', 'erro'); titulo.focus(); return; }
+    if (inicio.value && fim.value && fim.value < inicio.value) { aviso('O fim previsto é anterior ao início.', 'erro'); return; }
+    const linha = {
+      id: pj.id, eixo_id: pj.eixo_id, titulo: titulo.value.trim(), descricao: descricao.value, situacao: situacao.value,
+      responsavel_id: resp.value || null, inicio: inicio.value || null, fim: fim.value || null,
+      participantes: [...caixas.querySelectorAll('input:checked')].map((c) => c.value),
+      linhas: [...linhas.querySelectorAll('input:checked')].map((c) => c.value),
+    };
+    if (await salvarEAtualizar(() => store.salvar('projetos', linha), ex ? 'Projeto salvo' : 'Projeto criado')) {
+      if (ex) m.fechar(); else abrirProjeto(linha.id);
+    }
+  };
+  const excluir = async () => {
+    if (!confirm(`Excluir o projeto "${pj.titulo}"? Os marcos dele também serão excluídos; produtos e arquivos ficam na linha.`)) return;
+    if (await salvarEAtualizar(() => store.excluir('projetos', pj.id), 'Projeto excluído')) m.fechar();
+  };
+  const m = modal({ titulo: ex ? pj.titulo : 'Novo projeto', subtitulo: e ? `Projeto · ${e.nome}` : 'Projeto', cor: e && e.cor, nomeIcone: 'fluxo', corpo, largo: true,
+    rodape: rodapeEdicao({ m: () => m, existente: ex, edita, salvar, excluir, rotSalvar: ex ? 'Salvar projeto' : 'Criar projeto' }) });
+  if (!ex) titulo.focus();
+}
+
+function abrirMarco(id, preset = {}) {
+  const ex = id ? dados.marcos.find((x) => x.id === id) : null;
+  const mc = ex ? { ...ex } : { id: uid('mc'), eixo_id: preset.eixo_id, projeto_id: preset.projeto_id || null, titulo: '', data: '', responsavel_id: null, concluido: false };
+  const e = eixoDe(mc.eixo_id);
+  const edita = podeLinha(mc.eixo_id);
+  const titulo = h('input', { type: 'text', value: mc.titulo, placeholder: 'Ex.: entrega do relatório parcial' });
+  const data = h('input', { type: 'date', value: mc.data || '' });
+  const projeto = seletorProjeto(mc.eixo_id, mc.projeto_id);
+  const resp = seletorPessoaQualquer(mc.responsavel_id);
+  const concluido = h('input', { type: 'checkbox', checked: mc.concluido });
+  const corpo = h('div', { class: 'ficha' }, h('div', { class: 'secao destaque' },
+    campo('O que vence', titulo),
+    h('div', { class: 'grade-2' }, campo('Data', data), campo('Projeto', projeto), campo('Responsável', resp)),
+    h('label', { class: 'check' }, concluido, h('span', { text: 'Concluído' }))));
+  travarSe(!edita, corpo);
+  const salvar = async () => {
+    if (!titulo.value.trim() || !data.value) { aviso('Informe o que vence e a data.', 'erro'); return; }
+    const linha = { id: mc.id, eixo_id: mc.eixo_id, projeto_id: projeto.value || null, titulo: titulo.value.trim(), data: data.value, responsavel_id: resp.value || null, concluido: concluido.checked };
+    if (await salvarEAtualizar(() => store.salvar('marcos', linha), ex ? 'Prazo salvo' : 'Prazo criado')) m.fechar();
+  };
+  const excluir = async () => {
+    if (!confirm(`Excluir o prazo "${mc.titulo}"?`)) return;
+    if (await salvarEAtualizar(() => store.excluir('marcos', mc.id), 'Prazo excluído')) m.fechar();
+  };
+  const m = modal({ titulo: ex ? mc.titulo : 'Novo prazo', subtitulo: e ? `Prazo · ${e.nome}` : 'Prazo', cor: e && e.cor, nomeIcone: 'ciclo', corpo,
+    rodape: rodapeEdicao({ m: () => m, existente: ex, edita, salvar, excluir }) });
+  if (!ex) titulo.focus();
+}
+
+function abrirProduto(id, preset = {}) {
+  const ex = id ? dados.produtos.find((x) => x.id === id) : null;
+  const pr = ex ? { ...ex } : { id: uid('prod'), eixo_id: preset.eixo_id, projeto_id: null, nome: '', tipo: 'outro', descricao: '', trl: null, situacao: 'em_desenvolvimento', responsavel_id: null, link: '',
+    ordem: dados.produtos.filter((x) => x.eixo_id === preset.eixo_id).length + 1 };
+  const e = eixoDe(pr.eixo_id);
+  const edita = podeLinha(pr.eixo_id);
+  const nome = h('input', { type: 'text', value: pr.nome, placeholder: 'Nome do produto' });
+  const tipo = h('select', {}, ...opcoes(TIPOS_PRODUTO, pr.tipo));
+  const situacao = h('select', {}, ...opcoes(SITUACOES_PRODUTO, pr.situacao));
+  const trl = h('select', {}, h('option', { value: '' }, '— não se aplica / não avaliado'),
+    ...TRL.slice(1).map((d, i) => h('option', { value: String(i + 1), selected: pr.trl === i + 1 }, `TRL ${i + 1} · ${d}`)));
+  const descricao = h('textarea', { rows: 4, placeholder: 'Para quem é, o que resolve, como usar' });
+  descricao.value = pr.descricao || '';
+  const projeto = seletorProjeto(pr.eixo_id, pr.projeto_id);
+  const resp = seletorPessoaQualquer(pr.responsavel_id);
+  const link = h('input', { type: 'url', value: pr.link || '', placeholder: 'https://…' });
+  const corpo = h('div', { class: 'ficha' },
+    h('div', { class: 'secao destaque' }, campo('Nome', nome), campo('Descrição', descricao),
+      h('div', { class: 'grade-2' }, campo('Tipo', tipo), campo('Situação', situacao),
+        campo('Maturidade (TRL)', trl, 'Escala de 1 (ideia) a 9 (em uso). Use quando fizer sentido para o produto.'), campo('Projeto', projeto),
+        campo('Responsável', resp), campo('Link', link, 'Página, repositório ou documento do produto'))),
+    ex && ehLinkSeguro(pr.link) ? h('p', {}, h('a', { href: pr.link, target: '_blank', rel: 'noopener' }, 'Abrir link do produto ↗')) : null);
+  travarSe(!edita, corpo);
+  const salvar = async () => {
+    if (!nome.value.trim()) { aviso('Informe o nome do produto.', 'erro'); nome.focus(); return; }
+    if (link.value.trim() && !ehLinkSeguro(link.value)) { aviso('O link deve começar com http:// ou https://', 'erro'); return; }
+    const linha = { id: pr.id, eixo_id: pr.eixo_id, nome: nome.value.trim(), tipo: tipo.value, situacao: situacao.value, trl: trl.value ? Number(trl.value) : null,
+      descricao: descricao.value, projeto_id: projeto.value || null, responsavel_id: resp.value || null, link: link.value.trim(), ordem: pr.ordem || 0 };
+    if (await salvarEAtualizar(() => store.salvar('produtos', linha), ex ? 'Produto salvo' : 'Produto criado')) m.fechar();
+  };
+  const excluir = async () => {
+    if (!confirm(`Excluir o produto "${pr.nome}"?`)) return;
+    if (await salvarEAtualizar(() => store.excluir('produtos', pr.id), 'Produto excluído')) m.fechar();
+  };
+  const m = modal({ titulo: ex ? pr.nome : 'Novo produto', subtitulo: e ? `Produto · ${e.nome}` : 'Produto', cor: e && e.cor, nomeIcone: 'link', corpo, largo: true,
+    rodape: rodapeEdicao({ m: () => m, existente: ex, edita, salvar, excluir }) });
+  if (!ex) nome.focus();
+}
+
+function abrirArquivo(id, preset = {}) {
+  const ex = id ? dados.arquivos.find((x) => x.id === id) : null;
+  const ar = ex ? { ...ex } : { id: uid('arq'), eixo_id: preset.eixo_id, projeto_id: null, nome: '', descricao: '', caminho: null, link: '' };
+  const e = eixoDe(ar.eixo_id);
+  const edita = podeLinha(ar.eixo_id);
+  const nome = h('input', { type: 'text', value: ar.nome, placeholder: 'Nome do documento' });
+  const descricao = h('textarea', { rows: 3, placeholder: 'Do que se trata (opcional)' });
+  descricao.value = ar.descricao || '';
+  const projeto = seletorProjeto(ar.eixo_id, ar.projeto_id);
+  const arquivo = h('input', { type: 'file' });
+  const link = h('input', { type: 'url', value: ar.link || '', placeholder: 'https://sei.fiocruz.br/… ou link do Drive' });
+  let modo = ex ? (ex.caminho ? 'arquivo' : 'link') : 'arquivo';
+  const blocoArq = campo('Arquivo (até 50 MB)', arquivo, 'Não envie documentos com dados pessoais sensíveis.');
+  const blocoLink = campo('Link', link);
+  const abas = h('div', { class: 'abas' },
+    h('button', { type: 'button', class: 'aba', onclick: () => { modo = 'arquivo'; mostrar(); } }, 'Enviar arquivo'),
+    h('button', { type: 'button', class: 'aba', onclick: () => { modo = 'link'; mostrar(); } }, 'Adicionar link'));
+  const mostrar = () => {
+    blocoArq.hidden = modo !== 'arquivo' || !!ex; blocoLink.hidden = modo !== 'link';
+    abas.querySelectorAll('.aba').forEach((b, i) => b.classList.toggle('ativa', (i === 0) === (modo === 'arquivo')));
+  };
+  arquivo.addEventListener('change', () => { if (arquivo.files[0] && !nome.value.trim()) nome.value = arquivo.files[0].name; });
+  const abrir = async () => {
+    try {
+      const url = ar.caminho ? await store.linkArquivo(ar.caminho) : ar.link;
+      if (url && (ar.caminho || ehLinkSeguro(url))) window.open(url, '_blank', 'noopener');
+    } catch (err) { erro(err); }
+  };
+  const corpo = h('div', { class: 'ficha' },
+    ex ? h('div', { class: 'secao destaque arq-abrir' },
+      h('span', { class: 'arq-ico', html: icone(ar.caminho ? 'subir' : 'link', 18) }),
+      h('div', {}, h('strong', { text: ar.nome }), h('small', { class: 'sutil', text: [ar.caminho ? tamanhoArq(ar.tamanho) : ar.link, `enviado por ${ar.enviado_por || '—'}`, dataBR((ar.enviado_em || '').slice(0, 10))].filter(Boolean).join(' · ') })),
+      h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: abrir }, ar.caminho ? 'Baixar / abrir' : 'Abrir link ↗')) : abas,
+    h('div', { class: 'secao' }, blocoArq, blocoLink, campo('Nome', nome), campo('Descrição', descricao), campo('Projeto', projeto)));
+  mostrar();
+  if (ex && ar.caminho) blocoLink.hidden = true;
+  travarSe(!edita, corpo.querySelector('.secao:last-child'));
+  const salvar = async () => {
+    if (!nome.value.trim()) { aviso('Informe o nome.', 'erro'); return; }
+    const base = { id: ar.id, eixo_id: ar.eixo_id, nome: nome.value.trim(), descricao: descricao.value, projeto_id: projeto.value || null };
+    if (!ex && modo === 'arquivo') {
+      const f = arquivo.files[0];
+      if (!f) { aviso('Escolha um arquivo.', 'erro'); return; }
+      if (f.size > 50 * 1048576) { aviso('O arquivo passa de 50 MB.', 'erro'); return; }
+      await salvarEAtualizar(async () => {
+        const caminho = await store.enviarArquivo(ar.eixo_id, f);
+        try { await store.criar('arquivos', { ...base, caminho, tamanho: f.size, tipo_mime: f.type || null, link: '' }); } catch (err) { await store.removerArquivoGuardado(caminho).catch(() => {}); throw err; }
+      }, 'Arquivo enviado') && m.fechar();
+      return;
+    }
+    const linkFinal = ex && ar.caminho ? '' : link.value.trim();
+    if (!(ex && ar.caminho) && !ehLinkSeguro(linkFinal)) { aviso('Informe um link começando com http:// ou https://', 'erro'); return; }
+    if (await salvarEAtualizar(() => (ex ? store.salvar('arquivos', { ...base, link: linkFinal }) : store.criar('arquivos', { ...base, link: linkFinal })), ex ? 'Arquivo salvo' : 'Link adicionado')) m.fechar();
+  };
+  const excluir = async () => {
+    if (!confirm(`Excluir "${ar.nome}"?${ar.caminho ? ' O arquivo enviado também será apagado.' : ''}`)) return;
+    if (await salvarEAtualizar(async () => {
+      await store.excluir('arquivos', ar.id);
+      if (ar.caminho) await store.removerArquivoGuardado(ar.caminho).catch(() => {});
+    }, 'Arquivo excluído')) m.fechar();
+  };
+  const m = modal({ titulo: ex ? ar.nome : 'Novo arquivo', subtitulo: e ? `Arquivos · ${e.nome}` : 'Arquivos', cor: e && e.cor, nomeIcone: 'subir', corpo,
+    rodape: rodapeEdicao({ m: () => m, existente: ex, edita, salvar, excluir }) });
 }
 
 /* ---------- tela principal ---------- */
@@ -1560,7 +1908,7 @@ function mostrarFicha(k, g) {
   let partes;
   if (k.startsWith('e:')) {
     const n = dados.pessoas.filter((p) => p.eixo_id === item.id).length;
-    const projetos = (item.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
+    const projetos = nomesDosProdutos(item);
     partes = [
       h('div', { class: 'fr-cab' },
         h('span', { class: 'fr-av', style: `background:${item.cor};color:#fff`, html: icone(item.icone, 16, '#fff') }),
@@ -1676,7 +2024,8 @@ function camposEixo(e) {
   return [
     { rot: 'Nome', txt: e.sigla && normalizar(e.sigla) !== normalizar(e.nome) ? `${e.nome || ''} (${e.sigla})` : (e.nome || '') },
     { rot: 'Descritivo', txt: e.descritivo || '' },
-    { rot: 'Produtos', txt: (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean).join(' · ') },
+    { rot: 'Produtos', txt: nomesDosProdutos(e).join(' · ') },
+    ...(temFase2() ? [{ rot: 'Projetos', txt: dados.projetos.filter((x) => x.eixo_id === e.id).map((x) => x.titulo).join(' · ') }] : []),
   ];
 }
 
@@ -2245,8 +2594,9 @@ function abrirEixo(id) {
     h('div', { class: 'secao destaque' },
       h('h3', { text: 'Informações' }),
       campo('Descritivo', descritivo),
-      listaProjetos.length ? h('div', { class: 'chips' }, listaProjetos.map((t) => h('span', { class: 'chip', style: `--cor:${e.cor}` }, t))) : null,
-      campo('Produtos', projetos, 'Um produto por linha')),
+      temFase2() ? h('p', { class: 'sutil' }, 'Produtos, projetos, prazos e arquivos ficam na ', h('a', { href: `#/linha/${encodeURIComponent(e.id)}`, onclick: () => fecharModais() }, 'página da linha'), '.') : null,
+      !temFase2() && listaProjetos.length ? h('div', { class: 'chips' }, listaProjetos.map((t) => h('span', { class: 'chip', style: `--cor:${e.cor}` }, t))) : null,
+      !temFase2() ? campo('Produtos', projetos, 'Um produto por linha') : null),
     h('div', { class: 'secao' },
       h('div', { class: 'secao-cab' }, h('h3', { text: 'Equipe' }),
         edita ? h('button', { type: 'button', class: 'btn btn-peq', onclick: () => abrirPessoa(null, { eixo_id: e.id }) }, '+ Pessoa nesta linha') : null),
@@ -2362,25 +2712,30 @@ const CAMPOS_AUDITORIA = {
   nome: 'nome', eixo_id: 'linha', superior_id: 'a quem responde', papel: 'papel', formacao: 'formação',
   experiencia: 'habilidades', atuacao_ctis: 'atuação CTIS', competencias: 'competências', lattes: 'Lattes', orcid: 'ORCID',
   descritivo: 'descritivo', projetos: 'produtos', cor: 'cor', ordem: 'ordem', titulo: 'título', descricao: 'descrição',
-  eixo_ids: 'linhas da etapa', perfil: 'perfil', linhas: 'linhas que gere', pessoa_id: 'pessoa vinculada',
+  eixo_ids: 'linhas da etapa', perfil: 'perfil', linhas: 'linhas', pessoa_id: 'pessoa vinculada',
+  situacao: 'situação', responsavel_id: 'responsável', participantes: 'participantes', inicio: 'início', fim: 'fim',
+  data: 'data', concluido: 'concluído', trl: 'TRL', tipo: 'tipo', link: 'link', projeto_id: 'projeto',
 };
 const fmtQuando = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
 function descreverAuditoria(a) {
   const reg = a.depois && a.depois.nome ? a.depois : (a.antes || {});
-  const atual = a.tabela === 'pessoas' ? pessoaDe(a.registro_id) : a.tabela === 'eixos' ? eixoDe(a.registro_id)
-    : a.tabela === 'fluxo_etapas' ? dados.fluxo_etapas.find((f) => f.id === a.registro_id) : null;
+  const atual = Array.isArray(dados[a.tabela]) ? dados[a.tabela].find((x) => x.id === a.registro_id) : null;
   const nome = (atual && (atual.nome || atual.titulo)) || reg.nome || reg.titulo || a.registro_id || '';
   const so = (k) => a.operacao === 'update' && Object.keys(a.depois || {}).join() === k;
   if (a.tabela === 'autorizados' && so('privacidade_ciente_em')) return { oque: 'registrou ciência do aviso de privacidade', campos: [] };
   const verbo = { insert: 'incluiu', update: 'alterou', delete: 'excluiu' }[a.operacao] || a.operacao;
-  const campos = a.operacao === 'update' ? Object.keys(a.depois || {}).map((k) => CAMPOS_AUDITORIA[k] || k) : [];
+  const campos = a.operacao === 'update' ? Object.keys(a.depois || {}).filter((k) => !['concluido_em', 'enviado_em'].includes(k)).map((k) => CAMPOS_AUDITORIA[k] || k) : [];
   const oque = {
     pessoas: `${verbo === 'alterou' ? 'alterou a ficha de' : verbo} ${nome}`,
     eixos: `${verbo} a linha ${nome}`,
     conexoes: `${verbo === 'incluiu' ? 'criou' : verbo === 'excluiu' ? 'removeu' : 'alterou'} uma conexão`,
     fluxo_etapas: `${verbo} a etapa do fluxo “${nome}”`,
     autorizados: `${verbo} o acesso de ${a.registro_id}`,
+    projetos: `${verbo} o projeto “${nome}”`,
+    marcos: a.operacao === 'update' && campos.join() === 'concluído' ? `${(a.depois || {}).concluido ? 'concluiu' : 'reabriu'} o prazo “${nome}”` : `${verbo} o prazo “${nome}”`,
+    produtos: `${verbo} o produto “${nome}”`,
+    arquivos: `${verbo === 'incluiu' ? 'adicionou' : verbo} o arquivo “${nome}”`,
   }[a.tabela] || `${verbo} ${a.tabela}`;
   return { oque, campos };
 }

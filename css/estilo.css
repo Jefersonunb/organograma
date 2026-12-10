@@ -652,3 +652,50 @@ label.leg-item { cursor: pointer; }
   .topo .acoes.compacta > .btn .txt, .topo .acoes.compacta .usuario .email { display: none; }
   .topo .acoes.compacta > .btn { padding: 10px 14px; }
 }
+
+/* ---------- Fase 2: projetos, prazos, produtos e arquivos ---------- */
+.lista-projetos, .lista-prazos, .lista-arquivos, .lista-produtos.f2 { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.projeto { border: 1px solid #E5E8EE; border-left: 4px solid var(--cor-linha, var(--azul)); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.projeto-cab { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit; color: var(--tinta); }
+.projeto-cab strong { font-size: 15px; }
+.projeto-cab:hover strong { text-decoration: underline; }
+.projeto-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: var(--sutil); }
+.projeto-prog { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sutil); }
+.projeto-prog .barra-perfis { flex: 0 0 90px; }
+.chip-sit { font-size: 11.5px; font-weight: 700; padding: 2px 9px; border-radius: 999px; white-space: nowrap; background: #EEF0F4; color: #586174; }
+.chip-sit.peq { font-size: 10.5px; padding: 1px 7px; }
+.sit-em_andamento, .sit-em_desenvolvimento { background: #E3ECFA; color: #0E3F8C; }
+.sit-concluido, .sit-entregue { background: #E5F4EC; color: #1E6B45; }
+.sit-pausado, .sit-em_validacao { background: #FFF4D6; color: #8A5A00; }
+.sit-cancelado, .sit-descontinuado { background: #FBE9E7; color: #9A3324; }
+.encerrados { margin-top: 10px; }
+.encerrados summary { cursor: pointer; font-size: 13px; color: var(--sutil); font-weight: 600; margin-bottom: 8px; }
+.prazo { display: flex; align-items: flex-start; gap: 10px; padding: 8px 10px; border-radius: 10px; background: #F7F8FA; }
+.prazo input { margin-top: 3px; width: 16px; height: 16px; accent-color: var(--cor-linha, var(--azul)); }
+.prazo-txt { display: grid; gap: 1px; min-width: 0; }
+.prazo-txt small { color: var(--sutil); font-size: 12px; }
+.prazo.atrasado { background: #FDECEA; }
+.prazo.atrasado small { color: #9A3324; font-weight: 600; }
+.prazo.perto { background: #FFF6DE; }
+.prazo.feito .link { text-decoration: line-through; color: var(--sutil); }
+.prazo .marca { width: 16px; text-align: center; color: var(--sutil); font-weight: 700; }
+.produto, .arquivo { width: 100%; display: flex; align-items: center; gap: 10px; justify-content: space-between; background: #F7F8FA; border: 1px solid transparent; border-radius: 10px; padding: 8px 10px; cursor: pointer; font: inherit; text-align: left; color: var(--tinta); }
+.produto:hover, .arquivo:hover { border-color: #DCE1EA; background: #fff; }
+.produto-nome { font-weight: 600; font-size: 13.5px; }
+.produto-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.produto-meta small { color: var(--sutil); font-size: 11.5px; }
+.selo-trl { font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: var(--cor-linha, var(--azul)); color: #fff; letter-spacing: .02em; }
+.arquivo { justify-content: flex-start; }
+.arq-ico { display: inline-flex; width: 30px; height: 30px; border-radius: 8px; align-items: center; justify-content: center; background: #EEF2F8; color: var(--azul); flex: none; }
+.arq-txt { display: grid; min-width: 0; font-size: 13.5px; }
+.arq-txt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.arq-txt small { color: var(--sutil); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.arq-abrir { display: flex; align-items: center; gap: 12px; }
+.arq-abrir > div { display: grid; flex: 1; min-width: 0; }
+.lista-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 12px; max-height: 220px; overflow: auto; padding: 4px; }
+.lista-checks .check small { margin-left: auto; font-size: 11px; }
+.lista-checks .check[hidden] { display: none; }
+.abas { display: flex; gap: 4px; background: #EEF1F6; padding: 4px; border-radius: 10px; }
+.aba { flex: 1; border: 0; background: none; padding: 8px; border-radius: 8px; font: inherit; font-weight: 600; color: var(--sutil); cursor: pointer; }
+.aba.ativa { background: #fff; color: var(--azul); box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.campo[hidden] { display: none; }

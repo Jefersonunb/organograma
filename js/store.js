@@ -2,6 +2,8 @@
 
 const DEMO_KEY = 'picaps-eixos-demo-v1';
 export const TABELAS = ['eixos', 'pessoas', 'conexoes', 'fluxo_etapas'];
+// Fase 2: só existem quando a migração foi aplicada; sem elas o app segue como antes.
+export const EXTRAS = ['projetos', 'marcos', 'produtos', 'arquivos'];
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -37,7 +39,7 @@ class LocalStore {
       if (s) d = JSON.parse(s);
     } catch (e) { /* armazenamento indisponível */ }
     d = d || clone(this.seed);
-    TABELAS.forEach((t) => { if (!Array.isArray(d[t])) d[t] = []; });
+    [...TABELAS, ...EXTRAS].forEach((t) => { if (!Array.isArray(d[t])) d[t] = []; });
     return d;
   }
   _gravar(d) {
@@ -52,6 +54,9 @@ class LocalStore {
   async registrarCiencia() {}
   async listarAuditoria() { return []; }
   async salvarUsuario() { throw new Error('Disponível quando o Supabase estiver configurado.'); }
+  async enviarArquivo() { throw new Error('Envio de arquivos disponível quando o Supabase estiver configurado. Use um link.'); }
+  async linkArquivo() { return null; }
+  async removerArquivoGuardado() {}
   async carregar() { return this._ler(); }
   async salvar(tabela, linha) {
     const d = this._ler();
@@ -105,7 +110,8 @@ class SupabaseStore {
   // 'perfis' quando o banco já tem login e perfis por linha (Fase 1); null = regra antiga
   async modoAcesso() {
     const { data, error } = await this.sb.rpc('modo_acesso');
-    return error ? null : data;
+    this.modo = error ? null : data;
+    return this.modo;
   }
   async acesso() {
     const perfil = await this.sb.rpc('meu_perfil');
@@ -148,7 +154,26 @@ class SupabaseStore {
       if (r.error) throw r.error;
       dados[TABELAS[i]] = r.data;
     });
+    // As tabelas da Fase 2 dependem da Fase 1 (perfis): sem ela, nem pergunta por elas.
+    const extras = this.modo === 'perfis' ? await Promise.all(EXTRAS.map((t) => this.sb.from(t).select('*'))) : [];
+    EXTRAS.forEach((t, i) => { dados[t] = extras[i] && !extras[i].error ? extras[i].data : null; }); // null = ainda não existe
     return dados;
+  }
+  async enviarArquivo(eixoId, arquivo) {
+    const limpo = arquivo.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w.\-]+/g, '_').slice(-80);
+    const caminho = `${eixoId}/${Date.now().toString(36)}-${limpo}`;
+    const { error } = await this.sb.storage.from('arquivos').upload(caminho, arquivo, { contentType: arquivo.type || undefined });
+    if (error) throw amigavel(error);
+    return caminho;
+  }
+  async linkArquivo(caminho) {
+    const { data, error } = await this.sb.storage.from('arquivos').createSignedUrl(caminho, 300);
+    if (error) throw amigavel(error);
+    return data.signedUrl;
+  }
+  async removerArquivoGuardado(caminho) {
+    const { error } = await this.sb.storage.from('arquivos').remove([caminho]);
+    if (error) throw amigavel(error);
   }
   // Atualiza se existir; senão inclui. (upsert exigiria permissão de inclusão até para editar.)
   async salvar(tabela, linha) {
@@ -183,7 +208,7 @@ class SupabaseStore {
   }
   observar(cb) {
     const canal = this.sb.channel('mudancas-eixos');
-    TABELAS.forEach((t) => canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => cb()));
+    [...TABELAS, ...EXTRAS].forEach((t) => canal.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => cb()));
     canal.subscribe();
   }
 }

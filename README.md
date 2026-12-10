@@ -158,6 +158,21 @@ em acesso livre.
   mudou). Gestores veem tudo; referências veem o das suas linhas na página da linha.
 - Ficha com **competências-chave**, **Lattes** e **ORCID** (entram na busca).
 
+## Fase 2 · Projetos, prazos, produtos e arquivos
+
+Migração `supabase/migrations/20261211000000_fase2_projetos_prazos_produtos_arquivos.sql`
+(depende da Fase 1). Na página de cada linha de atuação:
+
+- **Projetos**: situação, responsável, período, participantes (de qualquer linha), outras
+  linhas envolvidas, marcos e produtos ligados; barra de progresso pelos marcos concluídos.
+- **Prazos**: marcos com data, do projeto ou da linha; atrasados em vermelho, próximos
+  7 dias em amarelo; marcar como concluído com um clique.
+- **Produtos**: tipo, situação e maturidade **TRL 1–9** (ABNT NBR ISO 16290). Os produtos
+  que estavam escritos no texto da linha viram registros na migração.
+- **Arquivos**: envio para o Storage do Supabase (privado, até 50 MB, abertos por link
+  temporário) ou link para SEI, Drive ou site.
+- Mesmas regras da Fase 1: a referência edita só as suas linhas; tudo entra no histórico.
+
 ## Observações
 
 - **Limite de e-mails**: o servidor de e-mail embutido do Supabase envia poucos links por hora. Com muitas pessoas entrando ao mesmo tempo, configure um SMTP próprio em **Authentication → Emails → SMTP Settings**.
