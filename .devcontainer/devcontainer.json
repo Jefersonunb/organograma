@@ -1,0 +1,34 @@
+{
+  // Ambiente de desenvolvimento local do Organograma PICAPS.
+  // Abra no VS Code com a extensão "Dev Containers": tudo (app + Supabase local)
+  // roda dentro deste container, sem instalar nada no Windows além do Docker Desktop.
+  "name": "Organograma PICAPS (local)",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm",
+  "features": {
+    // Docker dentro do container: o Supabase local sobe aqui dentro.
+    "ghcr.io/devcontainers/features/docker-in-docker:2": {},
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "forwardPorts": [3000, 54321, 54323, 54324],
+  "portsAttributes": {
+    "3000": { "label": "Organograma (app local)", "onAutoForward": "openBrowserOnce" },
+    "54321": { "label": "Supabase local · API", "onAutoForward": "silent" },
+    "54323": { "label": "Supabase local · Studio (tabelas)", "onAutoForward": "silent" },
+    "54324": { "label": "Supabase local · e-mails de teste", "onAutoForward": "silent" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" },
+  "postCreateCommand": "npm install --no-audit --no-fund",
+  "postStartCommand": "bash scripts/dev-iniciar.sh",
+  "hostRequirements": { "memory": "4gb" },
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "git.autofetch": true,
+        "git.autofetchPeriod": 60,
+        "git.confirmSync": false,
+        "files.eol": "\n"
+      },
+      "extensions": ["supabase.vscode-supabase-extension"]
+    }
+  }
+}

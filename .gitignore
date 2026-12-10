@@ -1,0 +1,4 @@
+# Ambiente local (container)
+node_modules/
+config.local.js
+.dev/

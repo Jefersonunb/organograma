@@ -93,6 +93,47 @@ insert into public.autorizados (email, admin) values ('pessoa@exemplo.org', fals
 
 ---
 
+## Desenvolvimento local (container no seu computador)
+
+Enquanto não há domínio e servidor próprios, o desenvolvimento roda num container
+do Docker Desktop, com uma cópia completa do sistema: o app e um **Supabase local**
+(banco, login, arquivos e tempo real), separados do site publicado.
+
+**Abrir:** no VS Code com a extensão *Dev Containers*, use
+`Dev Containers: Clone Repository in Container Volume…` com
+`https://github.com/Jefersonunb/organograma` (ou abra o link
+`vscode://ms-vscode-remote.remote-containers/cloneInVolume?url=https://github.com/Jefersonunb/organograma`).
+Na primeira vez leva alguns minutos (baixa as imagens do Supabase). Depois:
+
+| Endereço | O quê |
+|---|---|
+| http://localhost:3000 | o app, usando o banco local (selo amarelo "Ambiente local") |
+| http://localhost:54323 | Supabase Studio: ver e editar as tabelas locais |
+| http://localhost:54324 | caixa de e-mails de teste (login por e-mail na Fase 1) |
+
+**Trabalho em paralelo com o GitHub**
+- O container confere o GitHub a cada minuto (`scripts/sincronizar.sh`) e se atualiza
+  sozinho quando não há alterações suas pendentes; o navegador recarrega sozinho.
+  Migrações novas do banco (`supabase/migrations/`) são aplicadas no banco local.
+- O que você mudar no container só vai para o GitHub (e para o site publicado) quando
+  você fizer *Commit* e *Sincronizar* no VS Code — nada é enviado automaticamente.
+- Na primeira subida, os dados atuais da nuvem são copiados para o banco local.
+  Para copiar de novo (substitui os dados locais): `npm run copiar-dados`.
+  O banco local é de testes: as edições nele **não** vão para a nuvem.
+
+**Comandos** (terminal do VS Code, dentro do container): `npm run iniciar`,
+`npm run parar`, `npm run banco:zerar` (recria o banco local do zero com
+`supabase/seed.sql`), `npm run banco:status`. Registros em `.dev/logs/`.
+
+**Memória:** o Supabase local usa cerca de 2–3 GB. Se não subir, pare outros containers
+no Docker Desktop ou aumente a memória do WSL.
+
+**Mudanças no banco:** cada mudança de estrutura vira um arquivo novo em
+`supabase/migrations/` (testado primeiro no banco local). As migrações até
+`20261207000000` já estão aplicadas na nuvem; ao ligar a CLI ao projeto da nuvem,
+marque-as como aplicadas com `npx supabase migration repair --status applied <versão>`
+antes de usar `npx supabase db push`.
+
 ## Observações
 
 - **Limite de e-mails**: o servidor de e-mail embutido do Supabase envia poucos links por hora. Com muitas pessoas entrando ao mesmo tempo, configure um SMTP próprio em **Authentication → Emails → SMTP Settings**.

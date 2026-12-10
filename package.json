@@ -1,0 +1,17 @@
+{
+  "name": "organograma-picaps",
+  "private": true,
+  "description": "Organograma PICAPS — ambiente de desenvolvimento local",
+  "scripts": {
+    "iniciar": "bash scripts/dev-iniciar.sh",
+    "parar": "bash scripts/dev-parar.sh",
+    "servidor": "node scripts/servidor.mjs",
+    "copiar-dados": "node scripts/copiar-dados-da-nuvem.mjs",
+    "banco:migrar": "supabase migration up",
+    "banco:zerar": "supabase db reset",
+    "banco:status": "supabase status"
+  },
+  "devDependencies": {
+    "supabase": "3.5.0"
+  }
+}
