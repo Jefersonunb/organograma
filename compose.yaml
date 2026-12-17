@@ -1,0 +1,15 @@
+# Docker Desktop: aparece como o grupo "organograma".
+#   docker compose up -d        → http://localhost:8095
+# Para usar outro banco (ex.: testes), descomente e preencha "environment".
+name: organograma
+services:
+  web:
+    image: ghcr.io/jefersonunb/organograma:latest
+    build: .
+    container_name: organograma-web
+    ports:
+      - "8095:80"
+    restart: unless-stopped
+    # environment:
+    #   SUPABASE_URL: https://xxxx.supabase.co
+    #   SUPABASE_ANON_KEY: chave-publica

@@ -1,0 +1,9 @@
+.git
+.github
+.dev
+.devcontainer
+node_modules
+supabase
+scripts
+config.local.js
+*.md
