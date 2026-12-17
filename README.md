@@ -173,6 +173,28 @@ Migração `supabase/migrations/20261211000000_fase2_projetos_prazos_produtos_ar
   temporário) ou link para SEI, Drive ou site.
 - Mesmas regras da Fase 1: a referência edita só as suas linhas; tudo entra no histórico.
 
+## Fase 3 · Equipes e competências
+
+Migração `supabase/migrations/20261217000000_fase3_equipes_competencias.sql`
+(depende das Fases 1 e 2). No topo de cada página, três seções: **Início**, **Organograma**
+e **Competências**.
+
+- **Início** (`#/inicio`): números gerais, prazos atrasados e dos próximos 30 dias de
+  todas as linhas, tabela das linhas (pessoas, projetos, produtos, prazos, cartão),
+  maturidade dos produtos (TRL), competências mais citadas e atividade recente
+  (coordenação). A linha de quem é referência aparece primeiro.
+- **Competências** (`#/competencias`): busca “quem sabe o quê”. Mostra quem declarou a
+  competência, em que nível (aprendendo, pratica, referência) e em que linha, e também quem
+  só menciona o termo na formação ou nas habilidades. Aponta o conhecimento concentrado
+  numa pessoa só e as fichas sem competências.
+- **Vocabulário** (coordenação e administração): nomes comuns para as competências, com
+  área e descrição; unifica grafias diferentes em todas as fichas de uma vez
+  (função `unificar_competencia`).
+- **Ficha da pessoa**: competências com nível, com sugestões do vocabulário.
+- **Cartão da linha** (página da linha): missão, o que oferece, como pedir apoio e
+  contato, editados pela referência; e as competências da equipe.
+- **Conexões**: tipo de interação (colaboração, facilitação ou serviço).
+
 ## Observações
 
 - **Limite de e-mails**: o servidor de e-mail embutido do Supabase envia poucos links por hora. Com muitas pessoas entrando ao mesmo tempo, configure um SMTP próprio em **Authentication → Emails → SMTP Settings**.

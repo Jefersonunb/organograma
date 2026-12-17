@@ -3,7 +3,7 @@
 const DEMO_KEY = 'picaps-eixos-demo-v1';
 export const TABELAS = ['eixos', 'pessoas', 'conexoes', 'fluxo_etapas'];
 // Fase 2: só existem quando a migração foi aplicada; sem elas o app segue como antes.
-export const EXTRAS = ['projetos', 'marcos', 'produtos', 'arquivos'];
+export const EXTRAS = ['projetos', 'marcos', 'produtos', 'arquivos', 'competencias'];
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -57,6 +57,31 @@ class LocalStore {
   async enviarArquivo() { throw new Error('Envio de arquivos disponível quando o Supabase estiver configurado. Use um link.'); }
   async linkArquivo() { return null; }
   async removerArquivoGuardado() {}
+  async unificarCompetencia(de, para) {
+    const d = this._ler();
+    const igual = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+    let n = 0;
+    d.pessoas.forEach((p) => {
+      const lista = p.competencias || [];
+      const niv = p.competencias_nivel || {};
+      if (!lista.some((c) => igual(c, de)) && !Object.keys(niv).some((k) => igual(k, de))) return;
+      const vistas = new Set();
+      p.competencias = lista.map((c) => (igual(c, de) ? para : c.trim())).filter((c) => !vistas.has(c.toLowerCase()) && vistas.add(c.toLowerCase()));
+      const novo = {};
+      Object.entries(niv).forEach(([k, v]) => { const kk = igual(k, de) ? para : k; novo[kk] = Math.max(novo[kk] || 0, v); });
+      p.competencias_nivel = novo;
+      n += 1;
+    });
+    const voc = d.competencias || [];
+    if (voc.some((c) => igual(c.nome, para))) d.competencias = voc.filter((c) => !igual(c.nome, de) || igual(c.nome, para));
+    else {
+      const c = voc.find((x) => igual(x.nome, de));
+      if (c) c.nome = para; else voc.push({ id: `comp-${Date.now().toString(36)}`, nome: para, area: '', descricao: '' });
+      d.competencias = voc;
+    }
+    this._gravar(d);
+    return n;
+  }
   async carregar() { return this._ler(); }
   async salvar(tabela, linha) {
     const d = this._ler();
@@ -174,6 +199,11 @@ class SupabaseStore {
   async removerArquivoGuardado(caminho) {
     const { error } = await this.sb.storage.from('arquivos').remove([caminho]);
     if (error) throw amigavel(error);
+  }
+  async unificarCompetencia(de, para) {
+    const { data, error } = await this.sb.rpc('unificar_competencia', { de, para });
+    if (error) throw amigavel(error);
+    return data;
   }
   // Atualiza se existir; senão inclui. (upsert exigiria permissão de inclusão até para editar.)
   async salvar(tabela, linha) {

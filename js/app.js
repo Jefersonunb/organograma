@@ -1,6 +1,6 @@
 import { SEED } from '../data/seed.js';
-import { criarStore } from './store.js?v=4';
-import { icone, ICONES } from './icones.js?v=4';
+import { criarStore } from './store.js?v=5';
+import { icone, ICONES } from './icones.js?v=5';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -254,6 +254,17 @@ const temCampo = (col) => store.demo || dados.pessoas.some((p) => Object.prototy
 
 /* ---------- Fase 2: projetos, prazos, produtos e arquivos ---------- */
 const temFase2 = () => Array.isArray(dados.projetos) && Array.isArray(dados.produtos);
+// Fase 3 (cartão da linha, vocabulário e níveis de competência, tipo de interação nas conexões)
+const temFase3 = () => Array.isArray(dados.competencias);
+const NIVEIS = [[1, 'Aprendendo'], [2, 'Pratica'], [3, 'Referência']];
+const NIVEL_CONTA = { 1: ['aprendendo', 'aprendendo'], 2: ['pratica', 'praticam'], 3: ['referência', 'referências'] };
+const AJUDA_NIVEL = { 1: 'Está aprendendo; pode precisar de apoio', 2: 'Usa no trabalho do dia a dia', 3: 'Domina e pode ensinar ou orientar' };
+const MODOS_CONEXAO = [['', 'Tipo não definido'], ['colaboracao', 'Colaboração'], ['facilitacao', 'Facilitação'], ['servico', 'Serviço']];
+const AJUDA_MODO = {
+  colaboracao: 'Trabalham juntas, lado a lado, para criar algo novo',
+  facilitacao: 'Uma ajuda a outra a aprender ou destravar um problema',
+  servico: 'Uma usa algo que a outra entrega pronto',
+};
 const SITUACOES_PROJETO = [['planejado', 'Planejado'], ['em_andamento', 'Em andamento'], ['pausado', 'Pausado'], ['concluido', 'Concluído'], ['cancelado', 'Cancelado']];
 const TIPOS_PRODUTO = [['software', 'Software ou sistema'], ['metodologia', 'Metodologia'], ['tecnologia_social', 'Tecnologia social'], ['processo', 'Processo'],
   ['publicacao', 'Publicação'], ['curso', 'Curso ou material formativo'], ['dados', 'Base de dados ou painel'], ['evento', 'Evento'], ['outro', 'Outro']];
@@ -289,7 +300,8 @@ async function recarregar() {
   d.conexoes = d.conexoes || [];
   d.fluxo_etapas = (d.fluxo_etapas || []).map((f) => ({ ...f, eixo_ids: Array.isArray(f.eixo_ids) ? f.eixo_ids : [] }))
     .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
-  ['projetos', 'marcos', 'produtos', 'arquivos'].forEach((k) => { if (!Array.isArray(d[k])) d[k] = null; });
+  ['projetos', 'marcos', 'produtos', 'arquivos', 'competencias'].forEach((k) => { if (!Array.isArray(d[k])) d[k] = null; });
+  if (d.competencias) d.competencias.sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   if (d.marcos) d.marcos.sort((a, b) => (a.data || '').localeCompare(b.data || ''));
   if (d.produtos) d.produtos.sort((a, b) => (a.ordem || 0) - (b.ordem || 0) || a.nome.localeCompare(b.nome, 'pt-BR'));
   if (d.projetos) d.projetos.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
@@ -311,8 +323,13 @@ async function salvarEAtualizar(fn, msg = 'Salvo') {
 /* ---------- rotas: mapa (#/) e página de cada linha (#/linha/<id>) ---------- */
 
 function rotaAtual() {
-  const m = /^#\/linha\/([^/?#]+)/.exec(location.hash || '');
-  return m ? { pagina: 'linha', id: decodeURIComponent(m[1]) } : { pagina: 'mapa' };
+  const hs = location.hash || '';
+  const m = /^#\/linha\/([^/?#]+)/.exec(hs);
+  if (m) return { pagina: 'linha', id: decodeURIComponent(m[1]) };
+  const c = /^#\/competencias(?:\?q=([^#]*))?/.exec(hs);
+  if (c) return { pagina: 'competencias', q: c[1] ? decodeURIComponent(c[1].replace(/\+/g, ' ')) : '' };
+  if (/^#\/inicio/.test(hs)) return { pagina: 'inicio' };
+  return { pagina: 'mapa' };
 }
 
 function irParaLinha(id) {
@@ -336,7 +353,15 @@ function renderRota() {
     window.scrollTo(0, 0);
     return;
   }
-  const vinhaDaLinha = ui.pagina === 'linha';
+  if (r.pagina === 'inicio' || r.pagina === 'competencias') {
+    ui.pagina = r.pagina;
+    refs.mapa = null;
+    if (r.pagina === 'competencias') { ui.compQ = r.q || ''; ui.compSel = null; }
+    if (r.pagina === 'inicio') renderInicio(); else renderCompetencias();
+    window.scrollTo(0, 0);
+    return;
+  }
+  const vinhaDaLinha = ui.pagina !== 'mapa';
   ui.pagina = 'mapa';
   montarEstrutura();
   renderTudo();
@@ -453,9 +478,12 @@ function renderPaginaLinha() {
       h('dt', { text: 'Fluxo metodológico' }),
       h('dd', {}, etapas.length ? h('span', { class: 'chips' }, ...etapas.map((f) => h('span', { class: 'chip-etapa', text: `${dados.fluxo_etapas.indexOf(f) + 1}. ${f.titulo}` }))) : h('span', { class: 'sutil', text: 'Fora do fluxo (mandala independente)' }))));
 
-  const sobre = cartao('Sobre a linha', { icone: 'link', acoes: btnEditar() },
-    e.descritivo ? h('div', { class: 'texto-longo' }, ...e.descritivo.split('\n').filter((x) => x.trim()).map((x) => h('p', { text: x })))
-      : h('p', { class: 'vazio', text: edita ? 'Ainda sem descritivo. Clique em Editar para descrever objetivos e forma de atuação.' : 'Ainda sem descritivo.' }));
+  const textoLongo = (t) => h('div', { class: 'texto-longo' }, ...t.split('\n').filter((x) => x.trim()).map((x) => h('p', { text: x })));
+  const sobre = temFase3() ? cartaoDaLinha(e, edita, btnEditar(), textoLongo)
+    : cartao('Sobre a linha', { icone: 'link', acoes: btnEditar() },
+      e.descritivo ? textoLongo(e.descritivo)
+        : h('p', { class: 'vazio', text: edita ? 'Ainda sem descritivo. Clique em Editar para descrever objetivos e forma de atuação.' : 'Ainda sem descritivo.' }));
+  const competenciasEquipe = temFase3() ? cartaoCompetenciasEquipe(membros, e) : null;
 
   // ---- equipe (gestão)
   const filtroEquipe = h('input', { type: 'search', class: 'busca-equipe', placeholder: 'Filtrar equipe por nome, formação ou habilidade', 'aria-label': 'Filtrar equipe' });
@@ -535,17 +563,25 @@ function renderPaginaLinha() {
   const produtosCartao = f2 ? cartaoProdutosF2(e, edita) : cartaoProdutos;
 
   // ---- conexões
+  const modoCom = (outraId) => {
+    const c = dados.conexoes.find((x) => x.modo && ((x.origem_tipo === 'eixo' && x.origem_id === e.id && x.destino_tipo === 'eixo' && x.destino_id === outraId)
+      || (x.destino_tipo === 'eixo' && x.destino_id === e.id && x.origem_tipo === 'eixo' && x.origem_id === outraId)));
+    return c ? c.modo : '';
+  };
   const cartaoConexoes = cartao('Conexões', { icone: 'link' },
-    linhasConectadas.size ? h('div', { class: 'chips' }, ...[...linhasConectadas.values()].map((x) =>
-      h('a', { class: 'chip-linha', href: `#/linha/${encodeURIComponent(x.id)}`, style: `--cor:${x.cor}` }, h('i', {}), x.nome))) : h('p', { class: 'vazio', text: 'Sem conexões com outras linhas.' }),
+    linhasConectadas.size ? h('div', { class: 'chips' }, ...[...linhasConectadas.values()].map((x) => {
+      const md = temFase3() ? modoCom(x.id) : '';
+      return h('a', { class: 'chip-linha', href: `#/linha/${encodeURIComponent(x.id)}`, style: `--cor:${x.cor}`, title: md ? `${rotuloDe(MODOS_CONEXAO, md)}: ${AJUDA_MODO[md]}` : null },
+        h('i', {}), x.nome, md ? h('small', { class: `modo-con modo-${md}`, text: rotuloDe(MODOS_CONEXAO, md).toLowerCase() }) : null);
+    })) : h('p', { class: 'vazio', text: 'Sem conexões com outras linhas.' }),
     pontes.length ? h('ul', { class: 'lista-pontes' }, ...pontes.map(({ c, de, para }) => h('li', {},
       h('span', { text: `${rotulo(de)} → ${rotulo(para)}` }), c.descricao ? h('small', { class: 'sutil', text: c.descricao }) : null))) : null);
 
   $app.replaceChildren(topo,
     h('main', { class: 'pagina-linha', style: `--cor-linha:${e.cor}` },
       f2 ? h('div', { class: 'col-principal' }, visao, sobre, projetos, equipe) : h('div', { class: 'col-principal' }, visao, sobre, equipe),
-      f2 ? h('div', { class: 'col-lateral' }, prazos, produtosCartao, arquivos, atividade, cartaoConexoes)
-        : h('div', { class: 'col-lateral' }, cartaoProdutos, atividade, projetos, prazos, arquivos, cartaoConexoes)),
+      f2 ? h('div', { class: 'col-lateral' }, prazos, produtosCartao, competenciasEquipe, arquivos, cartaoConexoes, atividade)
+        : h('div', { class: 'col-lateral' }, cartaoProdutos, competenciasEquipe, atividade, projetos, prazos, arquivos, cartaoConexoes)),
     rodape);
 }
 
@@ -927,7 +963,8 @@ function montarEstrutura() {
         h('img', { src: 'assets/logo-picaps.png', alt: 'PICAPS — Plataforma de Inteligência Cooperativa com a Atenção Primária à Saúde', class: 'logo' })),
       h('div', { class: 'hero-textos' },
         h('h1', { text: 'Organograma' }),
-        h('p', { text: 'Linhas de atuação, equipes e fluxo de trabalho' }))),
+        h('p', { text: 'Linhas de atuação, equipes e fluxo de trabalho' }),
+        navSecoes('mapa'))),
     acoes);
 
   const banner = store.demo ? h('div', { class: 'banner-demo' },
@@ -1084,6 +1121,8 @@ function renderFiltros() {
 
 function renderTudo() {
   if (ui.pagina === 'linha') { renderPaginaLinha(); return; }
+  if (ui.pagina === 'inicio') { renderInicio(); return; }
+  if (ui.pagina === 'competencias') { renderCompetencias(); return; }
   if (!refs.mapa) return;
   renderFiltros();
   renderVisao();
@@ -2024,6 +2063,8 @@ function camposEixo(e) {
   return [
     { rot: 'Nome', txt: e.sigla && normalizar(e.sigla) !== normalizar(e.nome) ? `${e.nome || ''} (${e.sigla})` : (e.nome || '') },
     { rot: 'Descritivo', txt: e.descritivo || '' },
+    { rot: 'Missão', txt: e.missao || '' },
+    { rot: 'O que oferece', txt: (e.oferece || '').split('\n').join(' · ') },
     { rot: 'Produtos', txt: nomesDosProdutos(e).join(' · ') },
     ...(temFase2() ? [{ rot: 'Projetos', txt: dados.projetos.filter((x) => x.eixo_id === e.id).map((x) => x.titulo).join(' · ') }] : []),
   ];
@@ -2377,7 +2418,7 @@ function conexaoExiste(ka, kb) {
   });
 }
 
-async function criarConexao(ka, kb, descricao) {
+async function criarConexao(ka, kb, descricao, modo = '') {
   if (!ka || !kb) { aviso('Escolha as duas pontas da conexão.', 'erro'); return false; }
   if (ka === kb) { aviso('As duas pontas são iguais.', 'erro'); return false; }
   if (conexaoExiste(ka, kb)) { aviso('Essa conexão já existe.', 'erro'); return false; }
@@ -2386,7 +2427,14 @@ async function criarConexao(ka, kb, descricao) {
     origem_tipo: ka.startsWith('e:') ? 'eixo' : 'pessoa', origem_id: ka.slice(2),
     destino_tipo: kb.startsWith('e:') ? 'eixo' : 'pessoa', destino_id: kb.slice(2),
     descricao: descricao || '',
+    ...(temFase3() ? { modo: modo || '' } : {}),
   }), 'Conexão criada');
+}
+
+function seletorModoConexao(valor, travado = false) {
+  return h('select', { class: 'sel-modo-con', 'aria-label': 'Tipo de interação', disabled: travado,
+    title: 'Colaboração: trabalham juntas · Facilitação: uma ajuda a outra a aprender · Serviço: uma usa o que a outra entrega' },
+  ...MODOS_CONEXAO.map(([id, rot]) => h('option', { value: id, selected: id === (valor || '') }, rot)));
 }
 
 function pontaMinha(k) {
@@ -2402,13 +2450,15 @@ function linhaConexao(c, doPontoDeVista) {
   const outro = doPontoDeVista ? (ka === doPontoDeVista ? kb : ka) : null;
   const desc = h('input', { type: 'text', value: c.descricao || '', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição da conexão', disabled: !editavel });
   desc.addEventListener('change', () => salvarEAtualizar(() => store.salvar('conexoes', { ...c, descricao: desc.value }), 'Descrição salva'));
+  const modoSel = temFase3() ? seletorModoConexao(c.modo, !editavel) : null;
+  if (modoSel) modoSel.addEventListener('change', () => salvarEAtualizar(() => store.salvar('conexoes', { ...c, modo: modoSel.value }), 'Tipo de interação salvo'));
   const nomes = outro
     ? h('span', { class: 'con-nome' }, h('i', { class: 'ponto', style: `background:${corDaChave(outro)}` }), h('button', { type: 'button', class: 'link', onclick: () => abrirChave(outro) }, rotulo(outro)))
     : h('span', { class: 'con-nome' },
       h('i', { class: 'ponto', style: `background:${corDaChave(ka)}` }), h('button', { type: 'button', class: 'link', onclick: () => abrirChave(ka) }, rotulo(ka)),
       h('span', { class: 'con-seta', text: '↔' }),
       h('i', { class: 'ponto', style: `background:${corDaChave(kb)}` }), h('button', { type: 'button', class: 'link', onclick: () => abrirChave(kb) }, rotulo(kb)));
-  return h('li', { class: 'con-linha' }, nomes, desc,
+  return h('li', { class: `con-linha${modoSel ? ' com-modo' : ''}` }, nomes, desc, modoSel,
     !editavel ? null : h('button', { type: 'button', class: 'btn-icone perigo', 'aria-label': 'Remover conexão', title: 'Remover conexão', html: icone('lixo', 16),
       onclick: async (ev) => {
         const li = ev.currentTarget.closest('li');
@@ -2424,11 +2474,12 @@ function secaoConexoes(tipo, id) {
     const alvo = seletorAlvo(k);
     alvo.setAttribute('aria-label', 'Conectar com');
     const desc = h('input', { type: 'text', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição da nova conexão' });
+    const modoNovo = temFase3() ? seletorModoConexao('') : null;
     caixa.replaceChildren(
       h('h3', { text: 'Conexões' }),
       lista.length ? h('ul', { class: 'con-lista' }, lista.map((c) => linhaConexao(c, k))) : h('p', { class: 'vazio', text: 'Nenhuma conexão ainda.' }),
-      !(ehGestor() || pontaMinha(k)) ? null : h('div', { class: 'con-nova' }, alvo, desc,
-        h('button', { type: 'button', class: 'btn btn-peq', onclick: async () => { if (await criarConexao(k, alvo.value, desc.value)) desenhar(); } }, '+ Conectar')));
+      !(ehGestor() || pontaMinha(k)) ? null : h('div', { class: `con-nova${modoNovo ? ' com-modo' : ''}` }, alvo, desc, modoNovo,
+        h('button', { type: 'button', class: 'btn btn-peq', onclick: async () => { if (await criarConexao(k, alvo.value, desc.value, modoNovo && modoNovo.value)) desenhar(); } }, '+ Conectar')));
   };
   desenhar();
   return caixa;
@@ -2460,6 +2511,8 @@ function abrirPessoa(id, preset = {}) {
   const ctis = h('textarea', { rows: 3, placeholder: 'Atuação na CTIS' });
   ctis.value = p.atuacao_ctis || '';
   const competencias = h('input', { type: 'text', placeholder: 'Ex.: geoprocessamento, educação popular, Python', value: (p.competencias || []).join(', ') });
+  const comNivel = temFase3();
+  const editorComp = comNivel ? editorCompetencias(p, !editaFicha) : null;
   const lattes = h('input', { type: 'url', placeholder: 'http://lattes.cnpq.br/…', value: p.lattes || '' });
   const orcid = h('input', { type: 'text', placeholder: '0000-0000-0000-0000', value: p.orcid || '' });
   const nome = h('input', { type: 'text', value: p.nome || '', required: true, placeholder: 'Nome' });
@@ -2488,7 +2541,8 @@ function abrirPessoa(id, preset = {}) {
     h('h3', { text: propria ? 'Minha ficha' : 'Ficha' }),
     campo('Formação', formacao),
     campo('Habilidades e competências', experiencia),
-    perfilEstruturado ? campo('Competências-chave', competencias, 'Palavras-chave separadas por vírgula: ajudam a encontrar quem sabe o quê') : null,
+    perfilEstruturado && comNivel ? h('div', { class: 'campo' }, h('span', { class: 'rotulo-campo', text: 'Competências e nível' }), editorComp.el) : null,
+    perfilEstruturado && !comNivel ? campo('Competências-chave', competencias, 'Palavras-chave separadas por vírgula: ajudam a encontrar quem sabe o quê') : null,
     temCampoCtis() ? campo('Atuação CTIS', ctis) : null,
     perfilEstruturado ? h('div', { class: 'grade-2' }, campo('Currículo Lattes', lattes), campo('ORCID', orcid)) : null);
   const secPosicao = h('div', { class: 'secao' },
@@ -2517,7 +2571,11 @@ function abrirPessoa(id, preset = {}) {
     };
     if (temCampoCtis()) linha.atuacao_ctis = ctis.value;
     if (perfilEstruturado) {
-      linha.competencias = [...new Set(competencias.value.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))];
+      if (comNivel) {
+        const v = editorComp.valor();
+        linha.competencias = v.competencias;
+        linha.competencias_nivel = v.niveis;
+      } else linha.competencias = [...new Set(competencias.value.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean))];
       linha.lattes = lattes.value.trim();
       linha.orcid = orcid.value.trim();
     }
@@ -2587,11 +2645,25 @@ function abrirEixo(id) {
   const ordemEtapa = (f) => dados.fluxo_etapas.indexOf(f) + 1;
   const listaProjetos = (e.projetos || '').split('\n').map((x) => x.trim()).filter(Boolean);
   const edita = podeLinha(e.id);
-  if (!edita) [nome, descritivo, projetos].forEach((c) => { c.disabled = true; });
+  const f3 = temFase3();
+  const missao = h('textarea', { rows: 2, placeholder: 'Em uma ou duas frases: para que esta linha existe' });
+  missao.value = e.missao || '';
+  const oferece = h('textarea', { rows: 4, placeholder: 'Um por linha. Ex.: Oficinas de formação para equipes da APS' });
+  oferece.value = e.oferece || '';
+  const comoPedir = h('textarea', { rows: 3, placeholder: 'Ex.: abra um pedido no grupo da linha com prazo e objetivo; reunião às terças' });
+  comoPedir.value = e.como_pedir || '';
+  const contato = h('input', { type: 'text', placeholder: 'E-mail, grupo ou canal da linha', value: e.contato || '' });
+  if (!edita) [nome, descritivo, projetos, missao, oferece, comoPedir, contato].forEach((c) => { c.disabled = true; });
 
   const corpo = h('div', { class: 'ficha' },
     !edita ? h('p', { class: 'aviso-leitura', text: 'Somente leitura: esta linha é editada pela sua referência ou pela coordenação.' }) : null,
-    h('div', { class: 'secao destaque' },
+    f3 ? h('div', { class: 'secao destaque' },
+      h('h3', { text: 'Cartão da linha' }),
+      h('p', { class: 'sutil', text: 'O que outras linhas e parceiros precisam saber para trabalhar com esta equipe.' }),
+      campo('Missão', missao),
+      campo('O que oferecemos', oferece, 'Serviços, apoios e entregas que outras linhas podem pedir. Um por linha.'),
+      h('div', { class: 'grade-2' }, campo('Como pedir apoio', comoPedir), campo('Contato', contato))) : null,
+    h('div', { class: `secao${f3 ? '' : ' destaque'}` },
       h('h3', { text: 'Informações' }),
       campo('Descritivo', descritivo),
       temFase2() ? h('p', { class: 'sutil' }, 'Produtos, projetos, prazos e arquivos ficam na ', h('a', { href: `#/linha/${encodeURIComponent(e.id)}`, onclick: () => fecharModais() }, 'página da linha'), '.') : null,
@@ -2615,7 +2687,8 @@ function abrirEixo(id) {
       h('button', { type: 'button', class: 'btn', onclick: () => m.fechar() }, 'Fechar'),
       !edita ? null : h('button', { type: 'button', class: 'btn btn-primario', onclick: async () => {
         if (!nome.value.trim()) { aviso('Informe o nome da linha de atuação.', 'erro'); return; }
-        if (await salvarEAtualizar(() => store.salvar('eixos', { ...e, nome: nome.value.trim(), descritivo: descritivo.value, projetos: projetos.value }), 'Linha de atuação salva')) m.fechar();
+        const extra = f3 ? { missao: missao.value.trim(), oferece: oferece.value, como_pedir: comoPedir.value.trim(), contato: contato.value.trim() } : {};
+        if (await salvarEAtualizar(() => store.salvar('eixos', { ...e, nome: nome.value.trim(), descritivo: descritivo.value, projetos: projetos.value, ...extra }), 'Linha de atuação salva')) m.fechar();
       } }, 'Salvar'),
     ],
   });
@@ -2633,13 +2706,15 @@ function abrirConexoes() {
     const b = seletorAlvo(null);
     b.setAttribute('aria-label', 'Para');
     const desc = h('input', { type: 'text', placeholder: 'Descrição (opcional)', 'aria-label': 'Descrição' });
+    const modoNovo = temFase3() ? seletorModoConexao('') : null;
     corpo.replaceChildren(
       h('div', { class: 'secao destaque' },
         h('h3', { text: 'Nova conexão' }),
         h('p', { class: 'sutil', text: 'Ligue duas linhas de atuação, duas pessoas ou uma pessoa a uma linha.' }),
         h('div', { class: 'con-nova tres' }, a, h('span', { class: 'con-seta', text: '↔' }), b),
-        h('div', { class: 'con-nova' }, desc,
-          h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: async () => { if (await criarConexao(a.value, b.value, desc.value)) desenhar(); } }, '+ Criar conexão'))),
+        h('div', { class: 'con-nova' }, desc, modoNovo,
+          h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: async () => { if (await criarConexao(a.value, b.value, desc.value, modoNovo && modoNovo.value)) desenhar(); } }, '+ Criar conexão')),
+        temFase3() ? h('p', { class: 'sutil ajuda-modos' }, ...MODOS_CONEXAO.slice(1).map(([id, rot]) => h('span', {}, h('b', { text: `${rot}: ` }), AJUDA_MODO[id].toLowerCase() + '. '))) : null),
       h('div', { class: 'secao' },
         h('h3', { text: `Entre linhas de atuação (${entreEixos.length})` }),
         entreEixos.length ? h('ul', { class: 'con-lista' }, entreEixos.map((c) => linhaConexao(c, null))) : h('p', { class: 'vazio', text: 'Nenhuma.' })),
@@ -2715,6 +2790,8 @@ const CAMPOS_AUDITORIA = {
   eixo_ids: 'linhas da etapa', perfil: 'perfil', linhas: 'linhas', pessoa_id: 'pessoa vinculada',
   situacao: 'situação', responsavel_id: 'responsável', participantes: 'participantes', inicio: 'início', fim: 'fim',
   data: 'data', concluido: 'concluído', trl: 'TRL', tipo: 'tipo', link: 'link', projeto_id: 'projeto',
+  missao: 'missão', oferece: 'o que oferece', como_pedir: 'como pedir apoio', contato: 'contato', modo: 'tipo de interação',
+  competencias_nivel: 'níveis das competências', area: 'área',
 };
 const fmtQuando = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
 
@@ -2736,6 +2813,7 @@ function descreverAuditoria(a) {
     marcos: a.operacao === 'update' && campos.join() === 'concluído' ? `${(a.depois || {}).concluido ? 'concluiu' : 'reabriu'} o prazo “${nome}”` : `${verbo} o prazo “${nome}”`,
     produtos: `${verbo} o produto “${nome}”`,
     arquivos: `${verbo === 'incluiu' ? 'adicionou' : verbo} o arquivo “${nome}”`,
+    competencias: `${verbo} a competência “${nome}” no vocabulário`,
   }[a.tabela] || `${verbo} ${a.tabela}`;
   return { oque, campos };
 }
@@ -2839,5 +2917,564 @@ async function abrirUsuarios() {
   modal({ titulo: 'Acessos e perfis', subtitulo: 'Quem entra e o que pode editar', nomeIcone: 'usuarios', corpo, largo: true });
   await desenhar();
 }
+
+/* =====================================================================
+   Fase 3 · Equipes e competências
+   - navegação entre Início, Organograma e Competências
+   - painel Início
+   - mapa de competências ("quem sabe o quê") e vocabulário comum
+   - cartão da linha e competências da equipe (página da linha)
+   ===================================================================== */
+
+const hrefComp = (nome) => `#/competencias?q=${encodeURIComponent(nome)}`;
+const linhasDe = (t) => (t || '').split('\n').map((x) => x.trim()).filter(Boolean);
+
+function nivelDe(p, nome) {
+  const n = (p && p.competencias_nivel) || {};
+  const alvo = normalizar(nome);
+  const k = Object.keys(n).find((x) => normalizar(x) === alvo);
+  return k ? Number(n[k]) || 0 : 0;
+}
+
+function vocabularioPor(nome) {
+  const alvo = normalizar((nome || '').trim());
+  return (dados.competencias || []).find((c) => normalizar(c.nome) === alvo) || null;
+}
+
+// Junta as competências declaradas (sem diferenciar maiúsculas e acentos).
+// Termos do vocabulário que ninguém declarou também entram, com zero pessoas.
+function agregarCompetencias(pessoas, { comVocabulario = true } = {}) {
+  const m = new Map();
+  pessoas.forEach((p) => (p.competencias || []).forEach((bruto) => {
+    const nome = (bruto || '').trim();
+    const k = normalizar(nome);
+    if (!k) return;
+    if (!m.has(k)) {
+      const v = vocabularioPor(nome);
+      m.set(k, { chave: k, nome: v ? v.nome : nome, area: v ? v.area : '', descricao: v ? v.descricao : '', vocab: v, pessoas: [] });
+    }
+    const it = m.get(k);
+    if (!it.pessoas.some((x) => x.p.id === p.id)) it.pessoas.push({ p, nivel: nivelDe(p, nome) });
+  }));
+  if (comVocabulario) {
+    (dados.competencias || []).forEach((v) => {
+      const k = normalizar(v.nome);
+      if (!m.has(k)) m.set(k, { chave: k, nome: v.nome, area: v.area, descricao: v.descricao, vocab: v, pessoas: [] });
+    });
+  }
+  return [...m.values()].sort((a, b) => b.pessoas.length - a.pessoas.length || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
+/* ---------- navegação ---------- */
+
+function navSecoes(ativa) {
+  const itens = [['inicio', 'Início', '#/inicio', 'casa'], ['mapa', 'Organograma', '#/', 'camadas'], ['competencias', 'Competências', '#/competencias', 'estrela']];
+  return h('nav', { class: 'nav-secoes', 'aria-label': 'Seções' }, ...itens.map(([id, rot, href, ic]) =>
+    h('a', { class: `nav-item${id === ativa ? ' ativo' : ''}`, href, 'aria-current': id === ativa ? 'page' : null },
+      h('span', { class: 'ico', html: icone(ic, 15) }), rot)));
+}
+
+function topoSecao(titulo, subtitulo, ativa, botoes = []) {
+  const acoes = h('div', { class: 'acoes' }, ...botoes, comPerfis() ? blocoUsuario() : null);
+  return h('header', { class: 'topo topo-secao' },
+    h('div', { class: 'hero' },
+      h('div', { class: 'hero-deco', 'aria-hidden': 'true', html: decoracaoHero() }),
+      h('a', { class: 'hero-logo', href: '#/', title: 'Ir para o organograma' },
+        h('img', { src: 'assets/logo-picaps.png', alt: 'PICAPS — ir para o organograma', class: 'logo' })),
+      h('div', { class: 'hero-textos' }, h('h1', { text: titulo }), h('p', { text: subtitulo }), navSecoes(ativa))),
+    acoes);
+}
+
+/* ---------- página da linha: cartão e competências da equipe ---------- */
+
+function linkContato(t) {
+  const v = (t || '').trim();
+  if (!v) return null;
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return h('a', { href: `mailto:${v}` }, v);
+  if (ehLinkSeguro(v)) return h('a', { href: v, target: '_blank', rel: 'noopener' }, v);
+  return h('span', { text: v });
+}
+
+function cartaoDaLinha(e, edita, acoes, textoLongo) {
+  const oferece = linhasDe(e.oferece);
+  const vazio = !e.missao && !oferece.length && !e.como_pedir && !e.contato;
+  return cartao('Cartão da linha', { icone: 'alvo', acoes, classe: 'cartao-da-linha' },
+    e.missao ? h('p', { class: 'missao', text: e.missao }) : null,
+    vazio ? h('p', { class: 'vazio', text: edita
+      ? 'Preencha a missão, o que a linha oferece e como pedir apoio: é o que outras linhas e parceiros precisam saber. Clique em Editar.'
+      : 'O cartão desta linha ainda não foi preenchido.' }) : null,
+    oferece.length ? h('div', { class: 'bloco-cartao' }, h('h3', { text: 'O que oferecemos' }),
+      h('ul', { class: 'lista-oferece' }, ...oferece.map((x) => h('li', { text: x })))) : null,
+    e.como_pedir || e.contato ? h('dl', { class: 'resumo-linha' },
+      e.como_pedir ? [h('dt', { text: 'Como pedir apoio' }), h('dd', { text: e.como_pedir })] : null,
+      e.contato ? [h('dt', { text: 'Contato' }), h('dd', {}, linkContato(e.contato))] : null) : null,
+    e.descritivo ? h('details', { class: 'descritivo-mais', open: !e.missao }, h('summary', {}, 'Descritivo'), textoLongo(e.descritivo)) : null);
+}
+
+function chipCompetencia(c) {
+  const refsN = c.pessoas.filter((x) => x.nivel === 3).length;
+  return h('a', {
+    class: 'chip-comp', href: hrefComp(c.nome),
+    title: c.pessoas.map((x) => x.p.nome + (x.nivel ? ` (${rotuloDe(NIVEIS, x.nivel).toLowerCase()})` : '')).join(', '),
+  }, c.nome, h('b', { text: String(c.pessoas.length) }),
+  refsN ? h('span', { class: 'estrela', title: `${refsN} ${refsN === 1 ? 'referência' : 'referências'}`, html: icone('estrela', 11) }) : null);
+}
+
+function cartaoCompetenciasEquipe(membros) {
+  const ag = agregarCompetencias(membros, { comVocabulario: false });
+  const com = membros.filter((p) => (p.competencias || []).length).length;
+  return cartao(`Competências da equipe (${ag.length})`, { icone: 'estrela' },
+    ag.length ? h('div', { class: 'chips nuvem' }, ...ag.slice(0, 30).map(chipCompetencia))
+      : h('p', { class: 'vazio', text: 'Ninguém da equipe declarou competências ainda. Cada pessoa pode fazer isso em “Minha ficha”.' }),
+    h('p', { class: 'sutil rodape-cartao' }, `${com} de ${membros.length} com competências declaradas · `, h('a', { href: '#/competencias' }, 'mapa de competências')));
+}
+
+/* ---------- ficha da pessoa: competências com nível ---------- */
+
+function editorCompetencias(p, travado) {
+  const itens = (p.competencias || []).map((nome) => ({ nome, nivel: nivelDe(p, nome) }));
+  const idLista = uid('voc');
+  const sugestoes = [...new Set([...(dados.competencias || []).map((c) => c.nome), ...dados.pessoas.flatMap((x) => x.competencias || [])]
+    .map((x) => (x || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const canonico = (t) => {
+    const v = vocabularioPor(t);
+    if (v) return v.nome;
+    return sugestoes.find((n) => normalizar(n) === normalizar(t)) || t;
+  };
+  const lista = h('ul', { class: 'comp-edit' });
+  const entrada = h('input', { type: 'text', list: idLista, placeholder: 'Digite e tecle Enter (ex.: geoprocessamento)', 'aria-label': 'Nova competência' });
+  const adicionar = () => {
+    entrada.value.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean).forEach((t) => {
+      const n = canonico(t);
+      if (!itens.some((i) => normalizar(i.nome) === normalizar(n))) itens.push({ nome: n, nivel: 0 });
+    });
+    entrada.value = '';
+    desenhar();
+  };
+  entrada.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter' || ev.key === ',') { ev.preventDefault(); adicionar(); }
+  });
+  entrada.addEventListener('change', () => { if (sugestoes.includes(entrada.value)) adicionar(); });
+  const desenhar = () => {
+    lista.replaceChildren(...itens.map((it, i) => {
+      const sel = h('select', { 'aria-label': `Nível em ${it.nome}`, disabled: travado, title: AJUDA_NIVEL[it.nivel] || 'Escolha o nível' },
+        h('option', { value: '0', selected: !it.nivel }, 'Nível…'),
+        ...NIVEIS.map(([n, r]) => h('option', { value: String(n), selected: it.nivel === n }, r)));
+      const li = h('li', { class: `comp-item n${it.nivel}` },
+        h('span', { class: 'comp-nome', text: it.nome }), sel,
+        travado ? null : h('button', { type: 'button', class: 'btn-icone', 'aria-label': `Remover ${it.nome}`, title: 'Remover', html: icone('fechar', 14),
+          onclick: () => { itens.splice(i, 1); desenhar(); } }));
+      sel.addEventListener('change', () => { it.nivel = Number(sel.value); sel.title = AJUDA_NIVEL[it.nivel] || ''; li.className = `comp-item n${it.nivel}`; });
+      return li;
+    }));
+    if (!itens.length) lista.append(h('li', { class: 'vazio', text: travado ? 'Nenhuma competência informada.' : 'Nenhuma ainda. Digite abaixo.' }));
+  };
+  desenhar();
+  const el = h('div', { class: 'comp-editor' },
+    lista,
+    travado ? null : h('div', { class: 'comp-add' }, entrada, h('button', { type: 'button', class: 'btn btn-peq', onclick: adicionar }, 'Adicionar')),
+    h('datalist', { id: idLista }, ...sugestoes.map((n) => h('option', { value: n }))),
+    h('small', { class: 'ajuda' }, ...NIVEIS.map(([n, r]) => h('span', { class: 'leg-nivel' }, h('i', { class: `pt n${n}` }), h('b', { text: r }), ` ${AJUDA_NIVEL[n].toLowerCase()}. `))));
+  return {
+    el,
+    valor() {
+      if (entrada.value.trim()) adicionar();
+      return {
+        competencias: itens.map((i) => i.nome),
+        niveis: Object.fromEntries(itens.filter((i) => i.nivel).map((i) => [i.nome, i.nivel])),
+      };
+    },
+  };
+}
+
+/* ---------- painel Início ---------- */
+
+function renderInicio() {
+  document.title = 'Início · PICAPS';
+  const f2 = temFase2();
+  const f3 = temFase3();
+  const pessoas = dados.pessoas;
+  const hoje = hojeISO();
+  const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
+  const ativos = (x) => !['concluido', 'cancelado'].includes(x.situacao);
+  const projetos = f2 ? dados.projetos : [];
+  const produtos = f2 ? dados.produtos.filter((x) => x.situacao !== 'descontinuado') : [];
+  const marcos = f2 ? dados.marcos.filter((m) => !m.concluido) : [];
+  const comComp = pessoas.filter((p) => (p.competencias || []).length).length;
+  const minha = minhaFicha();
+  const minhasLinhas = acesso.perfil === 'referencia' ? linhasEditaveis()
+    : (minha && eixoDe(minha.eixo_id) ? [eixoDe(minha.eixo_id)] : []);
+  const ehMinha = (id) => minhasLinhas.some((e) => e.id === id);
+
+  const kpi = (valor, rot, href) => h(href ? 'a' : 'div', { class: 'kpi', href }, h('strong', { text: String(valor) }), h('span', { text: rot }));
+  const visao = cartao('Visão geral', { icone: 'centro' },
+    h('div', { class: 'kpis kpis-inicio' },
+      kpi(pessoas.length, 'pessoas na equipe', '#/'),
+      kpi(dados.eixos.length, 'linhas de atuação', '#/'),
+      f2 ? kpi(projetos.filter((x) => x.situacao === 'em_andamento').length, 'projetos em andamento') : null,
+      f2 ? kpi(produtos.length, 'produtos e tecnologias') : null,
+      kpi(`${pct(comComp, pessoas.length)}%`, 'com competências declaradas', '#/competencias')));
+
+  // prazos de todas as linhas
+  const atrasados = marcos.filter((m) => m.data < hoje);
+  const proximos = marcos.filter((m) => m.data >= hoje && diasAte(m.data) <= 30);
+  const itemPrazo = (m) => {
+    const e = eixoDe(m.eixo_id);
+    const d = diasAte(m.data);
+    return h('li', { class: `prazo ${d < 0 ? 'atrasado' : d <= 7 ? 'perto' : ''}${ehMinha(m.eixo_id) ? ' meu' : ''}` },
+      h('i', { class: 'ponto-linha', style: `--cor:${e ? e.cor : '#8792A6'}` }),
+      h('div', { class: 'prazo-txt' },
+        h('button', { type: 'button', class: 'link', onclick: () => abrirMarco(m.id) }, m.titulo),
+        h('small', { text: [dataBR(m.data), quandoRelativo(m.data), e ? e.nome : '', m.responsavel_id ? nomePessoa(m.responsavel_id) : ''].filter(Boolean).join(' · ') })));
+  };
+  const cPrazos = f2 ? cartao('Prazos dos próximos 30 dias', { icone: 'ciclo' },
+    atrasados.length ? h('div', { class: 'bloco-cartao' }, h('h3', { text: `Atrasados (${atrasados.length})` }), h('ul', { class: 'lista-prazos' }, ...atrasados.map(itemPrazo))) : null,
+    proximos.length ? h('ul', { class: 'lista-prazos' }, ...proximos.map(itemPrazo))
+      : h('p', { class: 'vazio', text: atrasados.length ? 'Nenhum outro prazo nos próximos 30 dias.' : 'Nenhum prazo nos próximos 30 dias.' })) : null;
+
+  // linhas de atuação
+  const estadoCartao = (e) => {
+    const n = [e.missao, e.oferece, e.como_pedir].filter((x) => (x || '').trim()).length;
+    return n === 3 ? h('span', { class: 'chip-sit sit-concluido peq', text: 'completo' })
+      : n ? h('span', { class: 'chip-sit sit-pausado peq', text: `${n} de 3` }) : h('span', { class: 'chip-sit peq', text: 'a preencher' });
+  };
+  const linhaTabela = (e) => {
+    const membros = pessoas.filter((p) => p.eixo_id === e.id);
+    const pj = projetos.filter((x) => (x.eixo_id === e.id || (x.linhas || []).includes(e.id)) && ativos(x)).length;
+    const pr = produtos.filter((x) => x.eixo_id === e.id).length;
+    const mc = marcos.filter((m) => m.eixo_id === e.id && diasAte(m.data) <= 30);
+    const atr = mc.filter((m) => m.data < hoje).length;
+    return h('tr', { class: ehMinha(e.id) ? 'minha' : null },
+      h('td', {}, h('a', { class: 'chip-linha', href: `#/linha/${encodeURIComponent(e.id)}`, style: `--cor:${e.cor}` }, h('i', {}), e.nome),
+        ehMinha(e.id) ? h('small', { class: 'selo-minha', text: 'sua linha' }) : null),
+      h('td', { class: 'num', text: String(membros.length) }),
+      f2 ? h('td', { class: 'num', text: String(pj) }) : null,
+      f2 ? h('td', { class: 'num', text: String(pr) }) : null,
+      f2 ? h('td', { class: `num${atr ? ' alerta' : ''}`, text: mc.length ? `${mc.length}${atr ? ` (${atr} atrasado${atr > 1 ? 's' : ''})` : ''}` : '–' }) : null,
+      f3 ? h('td', {}, estadoCartao(e)) : null);
+  };
+  const ordem = [...minhasLinhas, ...eixosNaOrdemDoFluxo().filter((e) => !ehMinha(e.id))];
+  const cLinhas = cartao('Linhas de atuação', { icone: 'camadas' },
+    h('div', { class: 'tabela-rolagem' }, h('table', { class: 'tabela-linhas' },
+      h('thead', {}, h('tr', {},
+        h('th', { text: 'Linha' }), h('th', { class: 'num', text: 'Pessoas' }),
+        f2 ? h('th', { class: 'num', text: 'Projetos ativos' }) : null,
+        f2 ? h('th', { class: 'num', text: 'Produtos' }) : null,
+        f2 ? h('th', { class: 'num', text: 'Prazos em 30 dias' }) : null,
+        f3 ? h('th', { text: 'Cartão da linha' }) : null)),
+      h('tbody', {}, ...ordem.map(linhaTabela)))));
+
+  // maturidade dos produtos
+  const cTrl = f2 ? (() => {
+    const cont = Array.from({ length: 9 }, (_, i) => produtos.filter((x) => x.trl === i + 1).length);
+    const sem = produtos.filter((x) => !x.trl).length;
+    const max = Math.max(1, ...cont);
+    return cartao('Maturidade dos produtos (TRL)', { icone: 'link' },
+      h('div', { class: 'barras-trl', role: 'img', 'aria-label': cont.map((n, i) => `TRL ${i + 1}: ${n}`).join(', ') },
+        ...cont.map((n, i) => h('div', { class: `barra-trl faixa-${i < 3 ? 1 : i < 6 ? 2 : 3}`, title: `TRL ${i + 1} · ${TRL[i + 1]}: ${n} ${n === 1 ? 'produto' : 'produtos'}` },
+          h('span', { class: 'valor', text: n ? String(n) : '' }),
+          h('div', { class: 'trilho' }, h('i', { style: `height:${Math.round((n / max) * 100)}%` })),
+          h('small', { text: String(i + 1) })))),
+      h('p', { class: 'sutil', text: `1–3 pesquisa · 4–6 desenvolvimento e validação · 7–9 uso real.${sem ? ` ${sem} ${sem === 1 ? 'produto ainda sem' : 'produtos ainda sem'} TRL avaliada.` : ''}` }));
+  })() : null;
+
+  // competências
+  const ag = agregarCompetencias(pessoas, { comVocabulario: false });
+  const unicas = ag.filter((c) => c.pessoas.length === 1).length;
+  const cComp = cartao('Competências mais citadas', { icone: 'estrela', acoes: [h('a', { class: 'btn btn-peq', href: '#/competencias' }, 'Ver mapa')] },
+    ag.length ? h('div', { class: 'chips nuvem' }, ...ag.slice(0, 16).map(chipCompetencia))
+      : h('p', { class: 'vazio', text: 'Ninguém declarou competências ainda. Cada pessoa pode fazer isso em “Minha ficha”.' }),
+    ag.length ? h('p', { class: 'sutil rodape-cartao', text: `${comComp} de ${pessoas.length} pessoas com competências declaradas${unicas ? ` · ${unicas} ${unicas === 1 ? 'competência depende' : 'competências dependem'} de uma só pessoa` : ''}.` }) : null);
+
+  // convite para completar a própria ficha
+  const faltam = minha ? [!(minha.competencias || []).length && 'competências', !minha.formacao && 'formação', !minha.lattes && !minha.orcid && 'Lattes ou ORCID'].filter(Boolean) : [];
+  const cFicha = minha && faltam.length ? cartao('Sua ficha', { icone: 'usuario', classe: 'cartao-convite' },
+    h('p', { text: `Falta preencher: ${faltam.join(', ')}. Isso ajuda a equipe a saber quem procurar.` }),
+    h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: () => abrirPessoa(minha.id) }, 'Completar minha ficha')) : null;
+
+  const cAtividade = comPerfis() && ehGestor() ? cartao('Atividade recente', { icone: 'historico' }, listaAuditoria({ limite: 12, compacta: true })) : null;
+
+  const nomeUsuario = (minha && minha.nome) || acesso.nome || '';
+  $app.replaceChildren(
+    topoSecao('Início', nomeUsuario ? `Olá, ${nomeUsuario.split(' ')[0]}. O que está acontecendo no PICAPS` : 'O que está acontecendo no PICAPS', 'inicio'),
+    h('main', { class: 'pagina-linha pagina-inicio' },
+      h('div', { class: 'col-principal' }, visao, cPrazos, cLinhas),
+      h('div', { class: 'col-lateral' }, cFicha, cComp, cTrl, cAtividade)),
+    rodapePadrao());
+}
+
+/* ---------- mapa de competências: quem sabe o quê ---------- */
+
+function renderCompetencias() {
+  document.title = 'Competências · PICAPS';
+  const ativo = document.activeElement;
+  const focoBusca = ativo && ativo.classList && ativo.classList.contains('busca-comp');
+  const cursor = focoBusca ? ativo.selectionStart : null;
+  if (ui.compNivel == null) ui.compNivel = 0;
+
+  const ag = agregarCompetencias(dados.pessoas);
+  const termos = termosDaBusca(ui.compQ || '');
+  const exato = normalizar((ui.compQ || '').trim());
+  const sel = (ui.compSel && ag.find((c) => c.chave === ui.compSel)) || (exato && ag.find((c) => c.chave === exato)) || null;
+  const naLinha = (p) => !ui.compLinha || p.eixo_id === ui.compLinha;
+
+  const irPara = (q, chaveSel = null) => {
+    ui.compQ = q;
+    ui.compSel = chaveSel;
+    try { history.replaceState(null, '', q ? hrefComp(q) : '#/competencias'); } catch (e) { /* ignora */ }
+    renderCompetencias();
+  };
+
+  // ----- coluna da esquerda: busca, filtros e lista de competências
+  const busca = h('input', {
+    type: 'search', class: 'busca busca-comp', value: ui.compQ || '',
+    placeholder: 'Ex.: geoprocessamento, educação popular, Python',
+    'aria-label': 'Procurar competência, tema ou ferramenta',
+  });
+  let t;
+  busca.addEventListener('input', () => { clearTimeout(t); t = setTimeout(() => irPara(busca.value, null), 160); });
+  busca.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') irPara('', null); });
+  const selLinha = h('select', { 'aria-label': 'Filtrar por linha de atuação' },
+    h('option', { value: '' }, 'Todas as linhas'),
+    ...eixosNaOrdemDoFluxo().map((e) => h('option', { value: e.id, selected: e.id === ui.compLinha }, e.nome)));
+  selLinha.addEventListener('change', () => { ui.compLinha = selLinha.value || null; renderCompetencias(); });
+  const selNivel = h('select', { 'aria-label': 'Nível mínimo' },
+    h('option', { value: '0' }, 'Qualquer nível'),
+    h('option', { value: '2', selected: ui.compNivel === 2 }, 'Pratica ou mais'),
+    h('option', { value: '3', selected: ui.compNivel === 3 }, 'Só referências'));
+  selNivel.addEventListener('change', () => { ui.compNivel = Number(selNivel.value); renderCompetencias(); });
+
+  const visiveis = ag
+    .map((c) => ({ ...c, pessoas: c.pessoas.filter((x) => naLinha(x.p) && (x.nivel >= ui.compNivel)) }))
+    .filter((c) => (termos.length && !(sel && exato === sel.chave) ? termos.every((tt) => normalizar(`${c.nome} ${c.area} ${c.descricao}`).includes(tt)) : true))
+    .filter((c) => c.pessoas.length || (!ui.compLinha && !ui.compNivel));
+  const porArea = new Map();
+  visiveis.forEach((c) => {
+    const a = (c.area || '').trim() || 'Sem área definida';
+    if (!porArea.has(a)) porArea.set(a, []);
+    porArea.get(a).push(c);
+  });
+  const areas = [...porArea.keys()].sort((a, b) => (a === 'Sem área definida') - (b === 'Sem área definida') || a.localeCompare(b, 'pt-BR'));
+  const itemTermo = (c) => h('li', {},
+    h('button', { type: 'button', class: `termo${sel && sel.chave === c.chave ? ' ativo' : ''}${c.pessoas.length ? '' : ' sem-gente'}`,
+      'aria-pressed': sel && sel.chave === c.chave ? 'true' : 'false', title: c.descricao || null,
+      onclick: () => irPara(c.nome, c.chave) },
+    h('span', { class: 'termo-nome', text: c.nome }),
+    c.pessoas.some((x) => x.nivel === 3) ? h('span', { class: 'estrela', title: 'Tem referência', html: icone('estrela', 12) }) : null,
+    h('b', { text: String(c.pessoas.length) })));
+  const listaTermos = visiveis.length
+    ? h('div', { class: 'lista-termos' }, ...areas.map((a) => h('div', { class: 'grupo-area' },
+      porArea.size > 1 || a !== 'Sem área definida' ? h('h3', { text: `${a} (${porArea.get(a).length})` }) : null,
+      h('ul', {}, ...porArea.get(a).map(itemTermo)))))
+    : h('p', { class: 'vazio', text: termos.length ? 'Nenhuma competência declarada com esse termo. Veja ao lado quem menciona o termo na ficha.' : 'Nenhuma competência declarada ainda.' });
+
+  const colTermos = cartao('Competências', { icone: 'estrela', classe: 'cartao-termos' },
+    h('div', { class: 'busca-caixa busca-grande' }, h('span', { class: 'ico', html: icone('busca', 16) }), busca),
+    h('div', { class: 'filtros-comp' }, selLinha, selNivel),
+    listaTermos);
+
+  // ----- coluna da direita: pessoas
+  const cartaoPessoaComp = (p, { nivel = 0, marcar = [], motivos = [] } = {}) => {
+    const e = eixoDe(p.eixo_id);
+    const marcado = (n) => marcar.some((m) => normalizar(n).includes(m));
+    return h('li', { class: 'pessoa-comp', style: `--cor:${e ? e.cor : '#8792A6'}` },
+      h('span', { class: 'pc-av', text: iniciais(p.nome) }),
+      h('div', { class: 'pc-txt' },
+        h('div', { class: 'pc-nome' },
+          h('button', { type: 'button', class: 'link', onclick: () => abrirPessoa(p.id) }, p.nome),
+          nivel ? h('span', { class: `selo-nivel n${nivel}`, title: AJUDA_NIVEL[nivel], text: rotuloDe(NIVEIS, nivel) }) : null),
+        h('small', { class: 'sutil' },
+          e ? h('a', { href: `#/linha/${encodeURIComponent(e.id)}` }, e.nome) : 'Sem linha definida', ` · ${rotuloPapel(p)}`),
+        (p.competencias || []).length ? h('div', { class: 'chips pc-comps' }, ...(p.competencias || []).map((n) => {
+          const nv = nivelDe(p, n);
+          return h('button', { type: 'button', class: `chip-mini${marcado(n) ? ' marcado' : ''}`, title: nv ? rotuloDe(NIVEIS, nv) : 'nível não informado', onclick: () => irPara(n, normalizar(n)) },
+            nv ? h('i', { class: `pt n${nv}` }) : null, n);
+        })) : null,
+        motivos.length ? h('small', { class: 'motivo', text: `Menciona em: ${motivos.join(', ')}` }) : null));
+  };
+
+  let painel;
+  if (sel) {
+    const gente = sel.pessoas.filter((x) => naLinha(x.p) && x.nivel >= ui.compNivel)
+      .sort((a, b) => b.nivel - a.nivel || a.p.nome.localeCompare(b.p.nome, 'pt-BR'));
+    // quem não declarou, mas menciona o termo na ficha
+    const ja = new Set(gente.map((x) => x.p.id));
+    const mencoes = ui.compNivel ? [] : mencionam([sel.chave]).filter((x) => !ja.has(x.p.id) && naLinha(x.p));
+    const porLinha = new Map();
+    gente.forEach((x) => { const e = eixoDe(x.p.eixo_id); const k = e ? e.nome : 'Sem linha'; porLinha.set(k, (porLinha.get(k) || 0) + 1); });
+    painel = cartao(sel.nome, { icone: 'estrela', classe: 'cartao-pessoas-comp', acoes: [h('button', { type: 'button', class: 'btn btn-peq btn-fantasma', onclick: () => irPara('', null) }, 'Limpar')] },
+      sel.area || sel.descricao ? h('p', { class: 'sutil', text: [sel.area, sel.descricao].filter(Boolean).join(' · ') }) : null,
+      h('div', { class: 'resumo-comp' },
+        h('span', {}, h('b', { text: String(gente.length) }), gente.length === 1 ? ' pessoa declarou' : ' pessoas declararam'),
+        ...NIVEIS.slice().reverse().map(([n]) => { const q = gente.filter((x) => x.nivel === n).length; return q ? h('span', { class: `selo-nivel n${n}`, text: `${q} ${q === 1 ? NIVEL_CONTA[n][0] : NIVEL_CONTA[n][1]}` }) : null; }),
+        gente.length === 1 ? h('span', { class: 'alerta-conc', title: 'Se esta pessoa se afastar, a equipe perde esse conhecimento', text: 'Conhecimento concentrado em uma pessoa' }) : null),
+      porLinha.size > 1 ? h('p', { class: 'sutil', text: [...porLinha].map(([k, v]) => `${k}: ${v}`).join(' · ') }) : null,
+      gente.length ? h('ul', { class: 'lista-pessoas-comp' }, ...gente.map((x) => cartaoPessoaComp(x.p, { nivel: x.nivel, marcar: [sel.chave] })))
+        : h('p', { class: 'vazio', text: 'Ninguém com esse filtro.' }),
+      mencoes.length ? h('div', { class: 'bloco-cartao' }, h('h3', { text: `Também mencionam na ficha (${mencoes.length})` }),
+        h('ul', { class: 'lista-pessoas-comp' }, ...mencoes.map((x) => cartaoPessoaComp(x.p, { marcar: [sel.chave], motivos: x.onde })))) : null);
+  } else if (termos.length) {
+    const achados = buscarQuemSabe(termos).filter((x) => naLinha(x.p) && (!ui.compNivel || x.nivel >= ui.compNivel));
+    const declararam = achados.filter((x) => x.declarou);
+    const mencionamT = achados.filter((x) => !x.declarou);
+    painel = cartao(`Quem sabe: “${(ui.compQ || '').trim()}”`, { icone: 'busca', classe: 'cartao-pessoas-comp', acoes: [h('button', { type: 'button', class: 'btn btn-peq btn-fantasma', onclick: () => irPara('', null) }, 'Limpar')] },
+      !achados.length ? h('p', { class: 'vazio', text: 'Ninguém encontrado. Tente outra palavra ou um termo mais geral.' }) : null,
+      declararam.length ? h('div', { class: 'bloco-cartao' }, h('h3', { text: `Declararam a competência (${declararam.length})` }),
+        h('ul', { class: 'lista-pessoas-comp' }, ...declararam.map((x) => cartaoPessoaComp(x.p, { nivel: x.nivel, marcar: termos, motivos: x.onde })))) : null,
+      mencionamT.length ? h('div', { class: 'bloco-cartao' }, h('h3', { text: `Mencionam na ficha (${mencionamT.length})` }),
+        h('ul', { class: 'lista-pessoas-comp' }, ...mencionamT.map((x) => cartaoPessoaComp(x.p, { marcar: termos, motivos: x.onde })))) : null);
+  } else {
+    painel = visaoGeralCompetencias(ag);
+  }
+
+  const botoes = [
+    temFase3() && ehGestor() ? botaoIcone('livro', 'Vocabulário', abrirVocabulario) : null,
+    minhaFicha() ? botaoIcone('usuario', 'Minhas competências', () => abrirPessoa(acesso.pessoa_id)) : null,
+  ].filter(Boolean);
+  $app.replaceChildren(
+    topoSecao('Competências', 'Quem sabe o quê no PICAPS: procure por tema, ferramenta ou método', 'competencias', botoes),
+    h('main', { class: 'pagina-linha pagina-comp' },
+      h('div', { class: 'col-lateral' }, colTermos),
+      h('div', { class: 'col-principal' }, painel)),
+    rodapePadrao());
+
+  if (focoBusca) {
+    const novo = $app.querySelector('.busca-comp');
+    if (novo) { novo.focus(); try { novo.setSelectionRange(cursor, cursor); } catch (e) { /* ignora */ } }
+  }
+}
+
+// Pessoas que mencionam os termos em formação, habilidades ou atuação CTIS.
+function mencionam(termos) {
+  const res = [];
+  dados.pessoas.forEach((p) => {
+    const campos = [['formação', p.formacao], ['habilidades', p.experiencia], ['atuação CTIS', p.atuacao_ctis]];
+    const norm = campos.map(([, v]) => normalizar(v || ''));
+    if (!termos.every((t) => norm.some((n) => n.includes(t)))) return;
+    res.push({ p, onde: campos.filter((_, i) => termos.some((t) => norm[i].includes(t))).map(([r]) => r) });
+  });
+  return res.sort((a, b) => a.p.nome.localeCompare(b.p.nome, 'pt-BR'));
+}
+
+// Busca "quem sabe o quê": competência declarada pesa mais que menção no texto.
+function buscarQuemSabe(termos) {
+  const res = [];
+  dados.pessoas.forEach((p) => {
+    const comps = (p.competencias || []).map((n) => ({ n, k: normalizar(n), nivel: nivelDe(p, n) }));
+    const campos = [['formação', p.formacao], ['habilidades', p.experiencia], ['atuação CTIS', p.atuacao_ctis]];
+    const norm = campos.map(([, v]) => normalizar(v || ''));
+    const ok = termos.every((t) => comps.some((c) => c.k.includes(t)) || norm.some((n) => n.includes(t)));
+    if (!ok) return;
+    const batem = comps.filter((c) => termos.some((t) => c.k.includes(t)));
+    const onde = campos.filter((_, i) => termos.some((t) => norm[i].includes(t))).map(([r]) => r);
+    const nivel = batem.reduce((m, c) => Math.max(m, c.nivel), 0);
+    res.push({ p, declarou: batem.length > 0, nivel, onde: batem.length ? [] : onde, pontos: batem.length * 10 + nivel * 3 + onde.length });
+  });
+  return res.sort((a, b) => b.pontos - a.pontos || a.p.nome.localeCompare(b.p.nome, 'pt-BR'));
+}
+
+function visaoGeralCompetencias(ag) {
+  const pessoas = dados.pessoas;
+  const declaradas = ag.filter((c) => c.pessoas.length);
+  const com = pessoas.filter((p) => (p.competencias || []).length);
+  const unicas = declaradas.filter((c) => c.pessoas.length === 1);
+  const refsN = new Set(declaradas.flatMap((c) => c.pessoas.filter((x) => x.nivel === 3).map((x) => x.p.id))).size;
+  const kpi = (v, r) => h('div', { class: 'kpi' }, h('strong', { text: String(v) }), h('span', { text: r }));
+  const semPorLinha = eixosNaOrdemDoFluxo().map((e) => {
+    const m = pessoas.filter((p) => p.eixo_id === e.id);
+    return { e, total: m.length, sem: m.filter((p) => !(p.competencias || []).length).length };
+  }).filter((x) => x.total && x.sem);
+  return cartao('Mapa de competências', { icone: 'estrela', classe: 'cartao-pessoas-comp' },
+    h('p', { class: 'sutil', text: 'Procure ao lado uma competência, tema ou ferramenta para ver quem sabe, em que nível e em que linha atua. A busca também encontra quem menciona o termo na formação ou nas habilidades.' }),
+    h('div', { class: 'kpis' },
+      kpi(declaradas.length, 'competências declaradas'),
+      kpi(`${com.length}/${pessoas.length}`, 'pessoas com competências'),
+      kpi(refsN, refsN === 1 ? 'pessoa é referência em algo' : 'pessoas são referência em algo'),
+      kpi(unicas.length, 'dependem de uma só pessoa')),
+    declaradas.length ? h('div', { class: 'bloco-cartao' }, h('h3', { text: 'Mais citadas' }), h('div', { class: 'chips nuvem' }, ...declaradas.slice(0, 24).map(chipCompetencia))) : null,
+    unicas.length ? h('div', { class: 'bloco-cartao' },
+      h('h3', { text: 'Conhecimento concentrado' }),
+      h('p', { class: 'sutil', text: 'Só uma pessoa declarou. Vale combinar quem aprende junto, para a equipe não depender de uma pessoa só.' }),
+      h('ul', { class: 'lista-concentrado' }, ...unicas.slice(0, 14).map((c) => h('li', {},
+        h('a', { href: hrefComp(c.nome) }, c.nome), h('span', { class: 'sutil', text: ` · ${c.pessoas[0].p.nome}` }))))) : null,
+    semPorLinha.length ? h('div', { class: 'bloco-cartao' },
+      h('h3', { text: 'Fichas sem competências' }),
+      h('ul', { class: 'lista-concentrado' }, ...semPorLinha.map((x) => h('li', {},
+        h('a', { href: `#/linha/${encodeURIComponent(x.e.id)}` }, x.e.nome),
+        h('span', { class: 'sutil', text: ` · ${x.sem} de ${x.total}` }))))) : null);
+}
+
+/* ---------- vocabulário de competências (coordenação) ---------- */
+
+function abrirVocabulario() {
+  const corpo = h('div', { class: 'ficha' });
+  const areasDatalist = uid('areas');
+  const desenhar = () => {
+    const ag = agregarCompetencias(dados.pessoas);
+    const noVocab = ag.filter((c) => c.vocab);
+    const fora = ag.filter((c) => !c.vocab && c.pessoas.length);
+    const areas = [...new Set((dados.competencias || []).map((c) => (c.area || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+    const nome = h('input', { type: 'text', placeholder: 'Nome da competência', 'aria-label': 'Nome da nova competência' });
+    const area = h('input', { type: 'text', list: areasDatalist, placeholder: 'Área (ex.: Dados, Educação, Território)', 'aria-label': 'Área' });
+    const desc = h('input', { type: 'text', placeholder: 'Descrição curta (opcional)', 'aria-label': 'Descrição' });
+    const incluir = async (n, a = '', d = '') => {
+      const v = (n || '').trim();
+      if (!v) { aviso('Informe o nome da competência.', 'erro'); return false; }
+      if (vocabularioPor(v)) { aviso('Essa competência já está no vocabulário.', 'erro'); return false; }
+      return salvarEAtualizar(() => store.criar('competencias', { id: uid('comp'), nome: v, area: (a || '').trim(), descricao: (d || '').trim() }), 'Incluída no vocabulário');
+    };
+    const unificar = async (de, para) => {
+      if (!para || normalizar(de) === normalizar(para)) return false;
+      if (!confirm(`Trocar “${de}” por “${para}” em todas as fichas?`)) return false;
+      return salvarEAtualizar(() => store.unificarCompetencia(de, para), `“${de}” agora é “${para}”`);
+    };
+    const opcoesVocab = () => noVocab.map((c) => h('option', { value: c.nome }, c.nome));
+
+    corpo.replaceChildren(
+      h('datalist', { id: areasDatalist }, ...areas.map((a) => h('option', { value: a }))),
+      h('p', { class: 'sutil', text: 'Um vocabulário comum evita que a mesma competência apareça com nomes diferentes e melhora a busca. As pessoas continuam livres para escrever termos novos; aqui a coordenação organiza.' }),
+      h('div', { class: 'secao destaque' },
+        h('h3', { text: 'Incluir competência' }),
+        h('div', { class: 'voc-novo' }, nome, area, desc,
+          h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: async () => { if (await incluir(nome.value, area.value, desc.value)) desenhar(); } }, '+ Incluir'))),
+      fora.length ? h('div', { class: 'secao' },
+        h('h3', { text: `Escritos nas fichas, fora do vocabulário (${fora.length})` }),
+        h('ul', { class: 'voc-lista' }, ...fora.map((c) => {
+          const alvo = h('select', { 'aria-label': `Unificar ${c.nome} com` }, h('option', { value: '' }, 'Unificar com…'), ...opcoesVocab());
+          alvo.addEventListener('change', async () => { if (!(await unificar(c.nome, alvo.value))) alvo.value = ''; else desenhar(); });
+          return h('li', { class: 'voc-item' },
+            h('span', { class: 'voc-nome' }, h('b', { text: c.nome }), h('small', { class: 'sutil', text: ` · ${c.pessoas.length} ${c.pessoas.length === 1 ? 'pessoa' : 'pessoas'}` })),
+            h('button', { type: 'button', class: 'btn btn-peq', onclick: async () => { if (await incluir(c.nome)) desenhar(); } }, 'Incluir no vocabulário'),
+            noVocab.length ? alvo : null);
+        }))) : null,
+      h('div', { class: 'secao' },
+        h('h3', { text: `Vocabulário (${noVocab.length})` }),
+        noVocab.length ? h('ul', { class: 'voc-lista' }, ...noVocab.map((c) => {
+          const v = c.vocab;
+          const n = h('input', { type: 'text', value: v.nome, 'aria-label': 'Nome' });
+          const a = h('input', { type: 'text', value: v.area || '', list: areasDatalist, placeholder: 'Área', 'aria-label': `Área de ${v.nome}` });
+          const d = h('input', { type: 'text', value: v.descricao || '', placeholder: 'Descrição', 'aria-label': `Descrição de ${v.nome}` });
+          n.addEventListener('change', async () => {
+            const novo = n.value.trim();
+            if (!novo) { n.value = v.nome; return; }
+            const ok = c.pessoas.length ? await unificar(v.nome, novo)
+              : await salvarEAtualizar(() => store.salvar('competencias', { id: v.id, nome: novo }), 'Nome salvo');
+            if (ok) desenhar(); else n.value = v.nome;
+          });
+          a.addEventListener('change', () => salvarEAtualizar(() => store.salvar('competencias', { id: v.id, area: a.value.trim() }), 'Área salva'));
+          d.addEventListener('change', () => salvarEAtualizar(() => store.salvar('competencias', { id: v.id, descricao: d.value.trim() }), 'Descrição salva'));
+          return h('li', { class: 'voc-item editavel' }, n, a, d,
+            h('small', { class: 'sutil voc-cont', text: `${c.pessoas.length} ${c.pessoas.length === 1 ? 'pessoa' : 'pessoas'}` }),
+            h('button', { type: 'button', class: 'btn-icone perigo', 'aria-label': `Tirar ${v.nome} do vocabulário`, title: 'Tirar do vocabulário', html: icone('lixo', 16),
+              onclick: async () => {
+                if (c.pessoas.length && !confirm(`${c.pessoas.length} ${c.pessoas.length === 1 ? 'pessoa usa' : 'pessoas usam'} “${v.nome}”. O termo sai do vocabulário, mas continua nas fichas. Continuar?`)) return;
+                if (await salvarEAtualizar(() => store.excluir('competencias', v.id), 'Retirada do vocabulário')) desenhar();
+              } }));
+        })) : h('p', { class: 'vazio', text: 'O vocabulário está vazio. Inclua acima ou traga os termos escritos nas fichas.' })));
+  };
+  desenhar();
+  modal({ titulo: 'Vocabulário de competências', subtitulo: 'Nomes comuns para a equipe se encontrar', nomeIcone: 'livro', corpo, largo: true });
+}
+
 
 iniciar();
