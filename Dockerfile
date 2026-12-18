@@ -9,7 +9,7 @@ LABEL org.opencontainers.image.title="Organograma PICAPS" \
 
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/40-config-supabase.sh /docker-entrypoint.d/40-config-supabase.sh
-COPY index.html config.js /usr/share/nginx/html/
+COPY index.html config.js sw.js manifest.webmanifest /usr/share/nginx/html/
 COPY css/ /usr/share/nginx/html/css/
 COPY js/ /usr/share/nginx/html/js/
 COPY assets/ /usr/share/nginx/html/assets/

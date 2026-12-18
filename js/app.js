@@ -122,6 +122,7 @@ function erro(e) {
 /* ---------- início e login ---------- */
 
 async function iniciar() {
+  prepararInstalacao();
   try {
     store = await criarStore(window.APP_CONFIG || {}, SEED);
   } catch (e) {
@@ -926,7 +927,57 @@ function blocoUsuario() {
 function rodapePadrao() {
   return h('footer', { class: 'rodape' },
     h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }),
-    h('button', { type: 'button', class: 'link', onclick: abrirPrivacidade }, 'Privacidade e uso dos dados'));
+    h('button', { type: 'button', class: 'link', onclick: abrirPrivacidade }, 'Privacidade e uso dos dados'),
+    h('button', { type: 'button', class: 'link link-instalar', hidden: !instalacao.evento, onclick: instalarAplicativo }, 'Instalar no computador'));
+}
+
+/* ---------- aplicativo instalável (PWA) ---------- */
+
+const instalacao = { evento: null };
+const rodandoInstalado = () => window.matchMedia('(display-mode: standalone)').matches
+  || window.matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true;
+
+function atualizarOfertaInstalar() {
+  const pode = Boolean(instalacao.evento) && !rodandoInstalado();
+  document.querySelectorAll('.link-instalar').forEach((b) => { b.hidden = !pode; });
+  let caixa = document.getElementById('oferta-instalar');
+  let dispensado = false;
+  try { dispensado = localStorage.getItem('picaps-instalar-dispensado') === '1'; } catch (e) { /* ignora */ }
+  if (!pode || dispensado) { if (caixa) caixa.remove(); return; }
+  if (caixa) return;
+  caixa = h('div', { id: 'oferta-instalar', class: 'oferta-instalar', role: 'region', 'aria-label': 'Instalar o aplicativo' },
+    h('img', { src: 'assets/icones/icone-192.png', alt: '', width: 36, height: 36 }),
+    h('div', { class: 'oi-txt' }, h('strong', { text: 'Instale o PICAPS no computador' }),
+      h('small', { text: 'Abre numa janela própria, com ícone na área de trabalho e no menu Iniciar.' })),
+    h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: instalarAplicativo }, 'Instalar'),
+    h('button', { type: 'button', class: 'btn-icone', 'aria-label': 'Agora não', title: 'Agora não', html: icone('fechar', 16),
+      onclick: () => { try { localStorage.setItem('picaps-instalar-dispensado', '1'); } catch (e) { /* ignora */ } atualizarOfertaInstalar(); } }));
+  document.body.append(caixa);
+}
+
+async function instalarAplicativo() {
+  const ev = instalacao.evento;
+  if (!ev) {
+    aviso('Para instalar, use o Chrome ou o Edge: menu ⋮ → Transmitir, salvar e compartilhar → Instalar página como app.');
+    return;
+  }
+  instalacao.evento = null;
+  ev.prompt();
+  const { outcome } = await ev.userChoice;
+  if (outcome === 'accepted') aviso('Instalando o PICAPS no computador');
+  atualizarOfertaInstalar();
+}
+
+function prepararInstalacao() {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker não registrado', e));
+  }
+  window.addEventListener('beforeinstallprompt', (ev) => {
+    ev.preventDefault();
+    instalacao.evento = ev;
+    atualizarOfertaInstalar();
+  });
+  window.addEventListener('appinstalled', () => { instalacao.evento = null; atualizarOfertaInstalar(); });
 }
 
 function montarEstrutura() {

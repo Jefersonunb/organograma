@@ -17,6 +17,18 @@ A proposta completa e o roteiro estão em [`docs/proposta-e-roteiro.md`](docs/pr
 O site publicado e o container usam o mesmo banco no Supabase e exigem login. Só entram os
 e-mails cadastrados em **Acessos e perfis** (tabela `autorizados`).
 
+## Instalar no computador
+
+O PICAPS é um aplicativo web instalável (PWA). No Chrome ou no Edge, abra o site e clique em
+**Instalar** no aviso do canto inferior direito, ou no ícone de instalação na barra de endereço
+(também em menu ⋮ → *Transmitir, salvar e compartilhar* → *Instalar página como app*). Ele passa a
+abrir numa janela própria, com ícone na área de trabalho, no menu Iniciar e atalhos para Início,
+Organograma e Competências. Funciona tanto pelo site publicado quanto pelo container (`http://localhost:8095`).
+
+O aplicativo instalado é o mesmo site: atualiza sozinho a cada envio ao GitHub, usa o mesmo login e
+os mesmos dados. Sem internet, abre a tela inicial, mas os dados só aparecem com conexão.
+Para desinstalar: na janela do app, menu ⋮ → *Desinstalar PICAPS*.
+
 ## O que a aplicação faz
 
 - **Três seções** no topo: **Início** (`#/inicio`), **Organograma** (`#/`) e **Competências** (`#/competencias`).
@@ -213,6 +225,8 @@ e **Competências**.
 
 ```
 index.html                  página
+manifest.webmanifest, sw.js aplicativo instalável (PWA): nome, ícones e funcionamento sem rede
+assets/icones/              ícones do aplicativo
 config.js                   endereço e chave pública do Supabase
 css/estilo.css              visual
 js/app.js                   telas (Início, Organograma, Competências, página da linha, fichas)

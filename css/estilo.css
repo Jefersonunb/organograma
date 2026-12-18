@@ -844,3 +844,12 @@ a.kpi:hover { background: #EEF2F8; }
 }
 .topo:not(.topo-linha):not(.topo-secao) .hero-textos { top: 44px; }
 .topo:not(.topo-linha):not(.topo-secao) .nav-secoes { margin-top: 12px; }
+
+/* ---------- aplicativo instalável ---------- */
+.oferta-instalar { position: fixed; right: 20px; bottom: 20px; z-index: 60; display: flex; align-items: center; gap: 12px; max-width: min(460px, calc(100vw - 40px)); padding: 12px 12px 12px 14px; border-radius: 14px; background: #fff; border: 1px solid #DCE3EE; box-shadow: 0 12px 32px rgba(14, 40, 90, .18); }
+.oferta-instalar img { border-radius: 9px; flex: none; }
+.oi-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.oi-txt strong { font-size: 14px; }
+.oi-txt small { font-size: 12px; color: var(--sutil); }
+.rodape .link-instalar { margin-left: 12px; }
+@media (display-mode: standalone), (display-mode: window-controls-overlay) { .link-instalar, .oferta-instalar { display: none !important; } }
