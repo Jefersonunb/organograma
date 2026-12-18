@@ -44,6 +44,8 @@ Para desinstalar: na janela do app, menu ⋮ → *Desinstalar PICAPS*.
 - **Busca:** no organograma, procura em nomes, fichas e linhas sem diferenciar acentos; em Competências,
   responde “quem sabe o quê”.
 - **Exportar e importar** planilha (.xlsx) com linhas e pessoas.
+- **Dicas ao passar o mouse:** cada seção, subseção e funcionalidade mostra um breve descritivo numa
+  janelinha enquanto o cursor estiver sobre ela (ou ao chegar pelo teclado). Os textos ficam em `js/dicas.js`.
 
 Os dados iniciais vieram do quadro da equipe de 30/11/2026. Informações de bolsa e custo foram
 retiradas em dezembro de 2026; a coluna `bolsa` e a tabela `cofre` seguem no banco, sem uso e
@@ -232,6 +234,7 @@ css/estilo.css              visual
 js/app.js                   telas (Início, Organograma, Competências, página da linha, fichas)
 js/store.js                 acesso a dados (Supabase ou modo demonstração)
 js/icones.js                ícones
+js/dicas.js                 textos e janelinhas de ajuda ao passar o mouse
 data/seed.js                dados iniciais (modo demonstração)
 assets/logo-picaps.png
 docs/proposta-e-roteiro.md  proposta, mapa de soluções e roteiro

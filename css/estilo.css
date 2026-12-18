@@ -853,3 +853,13 @@ a.kpi:hover { background: #EEF2F8; }
 .oi-txt small { font-size: 12px; color: var(--sutil); }
 .rodape .link-instalar { margin-left: 12px; }
 @media (display-mode: standalone), (display-mode: window-controls-overlay) { .link-instalar, .oferta-instalar { display: none !important; } }
+
+/* ---------- dicas ao passar o mouse ---------- */
+.dica-flutuante { position: fixed; z-index: 90; max-width: 300px; padding: 10px 12px; border-radius: 10px; background: #14213D; color: #fff; font-size: 13px; line-height: 1.45; box-shadow: 0 10px 28px rgba(10, 20, 45, .28); display: flex; flex-direction: column; gap: 3px; animation: aparecer .12s ease; }
+.dica-flutuante[hidden] { display: none; }
+.dica-flutuante strong { font-size: 13px; font-weight: 700; color: #fff; }
+.dica-flutuante span { color: #DCE4F2; }
+.dica-flutuante::before { content: ''; position: absolute; top: -6px; left: calc(var(--seta, 50%) - 6px); width: 12px; height: 12px; background: #14213D; transform: rotate(45deg); border-radius: 2px; }
+.dica-flutuante.acima::before { top: auto; bottom: -6px; }
+.cartao-cab h2, .bloco-cartao > h3, .secao > h3, .grupo-area > h3 { cursor: help; }
+@media (hover: none) { .dica-flutuante { display: none !important; } }

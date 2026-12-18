@@ -1,6 +1,7 @@
 import { SEED } from '../data/seed.js';
 import { criarStore } from './store.js?v=5';
 import { icone, ICONES } from './icones.js?v=5';
+import { iniciarDicas } from './dicas.js?v=4';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -123,6 +124,7 @@ function erro(e) {
 
 async function iniciar() {
   prepararInstalacao();
+  iniciarDicas(() => ({ pagina: ui.pagina, dicaLinha }));
   try {
     store = await criarStore(window.APP_CONFIG || {}, SEED);
   } catch (e) {
@@ -929,6 +931,17 @@ function rodapePadrao() {
     h('span', { text: 'Desenvolvido por: Fernanda Machiner, Maria Eduarda Silva, Jeferson Martins de Castro.' }),
     h('button', { type: 'button', class: 'link', onclick: abrirPrivacidade }, 'Privacidade e uso dos dados'),
     h('button', { type: 'button', class: 'link link-instalar', hidden: !instalacao.evento, onclick: instalarAplicativo }, 'Instalar no computador'));
+}
+
+// Dica do setor de uma linha no mapa: tamanho da equipe, referência e missão (ou descritivo)
+function dicaLinha(id) {
+  const e = eixoDe(id);
+  if (!e) return null;
+  const n = dados.pessoas.filter((p) => p.eixo_id === id).length;
+  const ref = dados.pessoas.find((p) => p.eixo_id === id && ehLider(p));
+  const sobre = (e.missao || e.descritivo || '').replace(/\s+/g, ' ').trim();
+  const partes = [`${n} ${n === 1 ? 'pessoa' : 'pessoas'} (${percentualDoTotal(n)})`, ref ? `referência: ${ref.nome}` : ''].filter(Boolean).join(' · ');
+  return { titulo: e.nome, corpo: `${partes}.${sobre ? ` ${sobre.length > 160 ? sobre.slice(0, 157) + '…' : sobre}` : ''} Clique para abrir a página da linha.` };
 }
 
 /* ---------- aplicativo instalável (PWA) ---------- */

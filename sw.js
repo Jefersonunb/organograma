@@ -1,9 +1,9 @@
 // Service worker do PICAPS · Organograma.
 // Torna o site instalável e abre a casca do aplicativo mesmo sem rede.
 // Os dados (Supabase) nunca passam por aqui: sempre vêm da rede, com as regras de acesso do banco.
-const VERSAO = 'picaps-v1';
+const VERSAO = 'picaps-v2';
 const CASCA = [
-  './', 'index.html', 'config.js', 'css/estilo.css', 'js/app.js', 'js/store.js', 'js/icones.js', 'data/seed.js',
+  './', 'index.html', 'config.js', 'css/estilo.css', 'js/app.js', 'js/store.js', 'js/icones.js', 'js/dicas.js', 'data/seed.js',
   'manifest.webmanifest', 'assets/logo-picaps.png', 'assets/icones/icone-192.png', 'assets/icones/icone-512.png',
   'assets/icones/favicon-48.png',
 ];
