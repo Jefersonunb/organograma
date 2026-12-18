@@ -972,11 +972,13 @@ function prepararInstalacao() {
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || ['localhost', '127.0.0.1'].includes(location.hostname))) {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Service worker não registrado', e));
   }
+  if (window.__convitePWA) instalacao.evento = window.__convitePWA;
   window.addEventListener('beforeinstallprompt', (ev) => {
     ev.preventDefault();
     instalacao.evento = ev;
     atualizarOfertaInstalar();
   });
+  if (instalacao.evento) setTimeout(atualizarOfertaInstalar, 0);
   window.addEventListener('appinstalled', () => { instalacao.evento = null; atualizarOfertaInstalar(); });
 }
 
