@@ -1,41 +1,47 @@
-# PICAPS · Eixos e Conexões
+# PICAPS · Organograma
 
-Aplicação web que mostra os **eixos** da equipe e suas **conexões**, com as pessoas de cada eixo em subníveis. Tem também o **fluxo metodológico** de trabalho entre os eixos.
+Painel de trabalho do PICAPS (Fiocruz Brasília): quem somos, o que fazemos e o que entregamos.
+Site: <https://jefersonunb.github.io/organograma/> · container local: `http://localhost:8095`.
+A proposta completa e o roteiro estão em [`docs/proposta-e-roteiro.md`](docs/proposta-e-roteiro.md).
 
-- **Clique num nome** para abrir a ficha da pessoa. Formação e experiência são editáveis, assim como a posição dela no organograma e as conexões.
-- **Clique num eixo** para abrir o descritivo e os projetos (editáveis), a equipe, as etapas do fluxo em que o eixo atua e as conexões dele.
-- **Conexões**: podem ligar dois eixos, duas pessoas, ou uma pessoa a um eixo. Para criar ou apagar, use o botão *Conexões* ou a seção de conexões de cada popup.
-- **Fluxo metodológico**: aparece como um anel azul numerado em volta da mandala, separado das conexões, e os eixos ficam dispostos na ordem das etapas. Clicar numa etapa do anel destaca os eixos dela e mostra a descrição logo abaixo da mandala. O botão *Fluxo* muda etapas, ordem e eixos, e a mandala gira junto.
-- **Linhas de atuação:** o que antes se chamava "eixo" agora aparece na interface como **linha de atuação** (no banco, as tabelas e colunas continuam com o nome `eixos`/`eixo_id`).
-- **Mandalas-satélite:** linhas de atuação que não fazem parte de nenhuma etapa do fluxo metodológico (hoje Inovação e Administrativo) aparecem como mandalas independentes à direita da principal, ligadas ao conjunto por uma faixa. Para levar um eixo para a mandala principal, inclua-o numa etapa em **Fluxo**.
-- **Nomes com eixo indefinido:** pessoas sem eixo não aparecem no mapa; ficam listadas abaixo dele. Clique no nome para abrir a ficha e escolher o eixo.
-- **Ficha:** Formação, Habilidades e competências e Atuação CTIS.
-- **Modos de visualização:** a caixa "Visualização", no topo do painel do mapa, alterna entre **Mandala**, **Mosaico proporcional** (área de cada linha proporcional à equipe, com os nomes quando cabem) e **Quadro do fluxo** (colunas = etapas do fluxo, com as conexões entre linhas e as pontes em dourado). A escolha fica lembrada no navegador. Em todos os modos, clicar numa linha abre a página dela, e clicar numa pessoa abre a ficha.
-- **Página de cada linha de atuação:** clicar numa linha (no mapa ou na busca) abre a página dela (`#/linha/<id>`), com visão geral (membros, % do total, subequipes, linhas conectadas, referência e etapas do fluxo), descritivo, equipe com ferramentas de gestão (filtro, edição de fichas, inclusão de pessoas, inclusive abaixo de um chefe, e indicador de perfis preenchidos), produtos e conexões. Projetos, prazos e arquivos estão marcados como "em construção".
-- **Busca por competências:** a caixa de busca procura em nomes, formação e experiência das pessoas e no nome, descritivo e produtos dos eixos, sem diferenciar acentos nem maiúsculas. Com várias palavras (ex.: `python dados`), aparecem só os registros que têm todas; para pessoas, o nome do eixo também conta (ex.: `epidemiologia território`). Os resultados aparecem numa lista com o trecho encontrado destacado e ficam acesos no mapa.
-- **Acesso livre (configuração atual):** qualquer pessoa com o link vê e edita, sem login.
-- **Acesso restrito (opcional):** só os e-mails autorizados entram, com login por link enviado ao e-mail. Veja "Voltar a restringir o acesso", abaixo.
+## Situação (18/12/2026)
 
-Os dados iniciais foram transcritos do quadro da equipe de 30/11/2026. Os itens marcados *(a confirmar)* vieram de uma leitura incerta do quadro. O fluxo metodológico é uma **proposta inicial** e pode ser editado.
+| Fase | O que entrega | Situação |
+| --- | --- | --- |
+| 1 · Acesso seguro | Login por e-mail, perfis por linha, histórico de alterações, aviso de privacidade | No ar desde 17/12/2026 |
+| 2 · Trabalho da linha | Projetos com marcos, prazos, produtos com TRL, arquivos e links | No ar desde 17/12/2026 |
+| 3 · Equipes e competências | Painel Início, mapa de competências com níveis, vocabulário, cartão da linha | No ar desde 17/12/2026 |
+| 4 · Processos e produtos | Fluxos de trabalho, reuniões e decisões, régua SRL, funil de ideias, ficha para o NIT | Próxima |
+| 5 · Rede e integrações | Parceiros e territórios, mapa de colaboração, Lattes e ORCID, login gov.br, vitrine | Depende de acordos |
 
----
+O site publicado e o container usam o mesmo banco no Supabase e exigem login. Só entram os
+e-mails cadastrados em **Acessos e perfis** (tabela `autorizados`).
 
-Informações de bolsa e custo foram retiradas da aplicação (dezembro de 2026). A coluna `bolsa` e a tabela `cofre` continuam no banco, sem uso pela aplicação.
+## O que a aplicação faz
 
-## Voltar a restringir o acesso
+- **Três seções** no topo: **Início** (`#/inicio`), **Organograma** (`#/`) e **Competências** (`#/competencias`).
+- **Organograma:** a caixa "Visualização" alterna entre **Mandala**, **Mosaico proporcional** e
+  **Quadro do fluxo**. Wagner fica no centro; o **fluxo metodológico** é o anel azul numerado. Linhas fora
+  do fluxo (Inovação e Administrativo) aparecem como mandalas-satélite à direita. Pessoas sem linha ficam
+  listadas abaixo do mapa.
+- **Linha de atuação:** é o nome na interface do que no banco se chama `eixos`/`eixo_id`. Cada linha tem
+  uma página (`#/linha/<id>`) com visão geral, cartão da linha, equipe, projetos, prazos, produtos,
+  competências da equipe, arquivos, conexões e atividade recente.
+- **Ficha da pessoa:** formação, habilidades, atuação CTIS, competências com nível, Lattes e ORCID.
+- **Conexões:** ligam linhas e pessoas, com tipo de interação (colaboração, facilitação ou serviço).
+- **Busca:** no organograma, procura em nomes, fichas e linhas sem diferenciar acentos; em Competências,
+  responde “quem sabe o quê”.
+- **Exportar e importar** planilha (.xlsx) com linhas e pessoas.
 
-Hoje o site está em **acesso livre**, definido por `ACESSO_LIVRE: true` em `config.js` e pela migração `supabase/migracao-003-acesso-livre.sql`. Para voltar a exigir login:
-
-1. No Supabase (SQL Editor), rode de novo as partes "3) Quem pode o quê" e "5) Cofre" de `supabase/schema.sql`.
-2. Em `config.js`, troque para `ACESSO_LIVRE: false` e publique.
-
-Com acesso livre, qualquer pessoa que tiver o link pode alterar ou apagar dados. Compartilhe o link só com quem deve usar a ferramenta.
+Os dados iniciais vieram do quadro da equipe de 30/11/2026. Informações de bolsa e custo foram
+retiradas em dezembro de 2026; a coluna `bolsa` e a tabela `cofre` seguem no banco, sem uso e
+fechadas para quem não é administrador.
 
 ## Como funciona a segurança
 
 O GitHub Pages publica só o código da página, que é público. **Nenhum dado fica no GitHub.**
 
-Nomes, fichas, conexões e fluxo ficam no banco do Supabase. O banco só entrega e aceita dados de quem fez login com um e-mail da tabela `autorizados` (as regras estão em `supabase/schema.sql`). Quem abre o site sem login, ou com um e-mail fora da lista, não vê nada.
+Nomes, fichas, conexões, projetos e arquivos ficam no Supabase. O banco só entrega e aceita dados de quem fez login com um e-mail da tabela `autorizados`, e cada perfil só altera o que lhe cabe (regras em `supabase/migrations/`). Quem abre o site sem login, ou com um e-mail fora da lista, não vê nada.
 
 A chave `anon` do arquivo `config.js` é pública por natureza; o que protege os dados são essas regras. **Nunca** coloque a chave `service_role` no site.
 
@@ -47,8 +53,9 @@ A chave `anon` do arquivo `config.js` é pública por natureza; o que protege os
 
 1. Crie uma conta e um projeto em <https://supabase.com> (o plano gratuito basta).
 2. No projeto, abra **SQL Editor → New query**.
-3. Abra `supabase/schema.sql` e **confira o e-mail de quem vai administrar (hoje: jefersonunb@gmail.com)**. Cole o arquivo no editor e clique em **Run**.
-4. Numa nova query, cole `supabase/seed.sql` e clique em **Run**. Isso carrega eixos, pessoas, conexões e fluxo.
+3. Rode, em ordem, os arquivos de `supabase/migrations/` (cada um numa query, clicando em **Run**).
+   Antes, confira no primeiro o e-mail de quem vai administrar (hoje: jefersonunb@gmail.com).
+4. Numa nova query, cole `supabase/seed.sql` e clique em **Run**. Isso carrega linhas, pessoas, conexões e fluxo.
 5. Em **Project Settings → API**, copie a **Project URL** e a chave **anon public**.
 
 ### 2. Configurar o site
@@ -77,18 +84,18 @@ Com os campos vazios, o site roda em **modo demonstração**: sem login, e as ed
 No Supabase, em **Authentication → URL Configuration**:
 
 - **Site URL**: o endereço do Pages, por exemplo `https://jefersonunb.github.io/nome-do-repositorio/`
-- **Redirect URLs**: adicione o mesmo endereço.
+- **Redirect URLs**: adicione o mesmo endereço e, para o container, `http://localhost:8095/**`.
 
 Sem isso, o link do e-mail volta para o endereço errado.
 
 ### 5. Autorizar pessoas
 
-Entre com o e-mail de administrador. Clique em **Usuários** no topo, informe o e-mail da pessoa e clique em **Autorizar**. Ela entra com o próprio e-mail e recebe um link de acesso.
+Entre com o e-mail de administrador. Clique em **Acessos e perfis** no topo, informe o e-mail da pessoa, escolha o perfil (administração, coordenação, referência, membro ou leitura) e as linhas, e salve. Ela entra com o próprio e-mail e recebe um link de acesso.
 
 Também é possível autorizar direto no banco:
 
 ```sql
-insert into public.autorizados (email, admin) values ('pessoa@exemplo.org', false);
+insert into public.autorizados (email, perfil) values ('pessoa@exemplo.org', 'leitor');
 ```
 
 ---
@@ -205,20 +212,32 @@ e **Competências**.
 ## Estrutura
 
 ```
-index.html            página
-config.js             endereço e chave pública do Supabase
-css/estilo.css        visual
-js/app.js             mapa, popups, conexões, fluxo
-js/store.js           acesso a dados (Supabase ou modo demonstração)
-js/icones.js          ícones dos eixos
-data/seed.js          dados iniciais (modo demonstração)
+index.html                  página
+config.js                   endereço e chave pública do Supabase
+css/estilo.css              visual
+js/app.js                   telas (Início, Organograma, Competências, página da linha, fichas)
+js/store.js                 acesso a dados (Supabase ou modo demonstração)
+js/icones.js                ícones
+data/seed.js                dados iniciais (modo demonstração)
 assets/logo-picaps.png
-supabase/schema.sql   tabelas e regras de acesso
-supabase/seed.sql     dados iniciais para o banco
-supabase/migracao-002-cofre.sql   cofre do antigo campo Bolsa (sem uso)
-supabase/migracao-003-acesso-livre.sql   libera ver e editar sem login
+docs/proposta-e-roteiro.md  proposta, mapa de soluções e roteiro
+supabase/migrations/        banco, em ordem (Fases 1, 2 e 3 incluídas)
+supabase/schema.sql         esquema original (histórico)
+Dockerfile, docker/         imagem do container (nginx)
+compose.yaml                container organograma-web na porta 8095
+.github/workflows/imagem.yml  publica a imagem em ghcr.io a cada envio
+scripts/, .devcontainer/    ambiente de desenvolvimento local
 ```
 
 Não há etapa de build: é HTML, CSS e JavaScript puros.
 
-Para testar localmente, rode `python3 -m http.server` nesta pasta e abra `http://localhost:8000`.
+## Atualizar o container no computador
+
+A cada envio ao GitHub, a imagem `ghcr.io/jefersonunb/organograma:latest` é refeita. Para o container
+pegar a versão nova (no terminal do Docker Desktop):
+
+```
+docker pull ghcr.io/jefersonunb/organograma:latest; docker rm -f organograma-web; docker run -d --name organograma-web --restart unless-stopped -p 8095:80 ghcr.io/jefersonunb/organograma:latest
+```
+
+Os dados não mudam: ficam no Supabase.
