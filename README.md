@@ -31,7 +31,10 @@ Para desinstalar: na janela do app, menu ⋮ → *Desinstalar PICAPS*.
 
 ## O que a aplicação faz
 
-- **Três seções** no topo: **Início** (`#/inicio`), **Organograma** (`#/`) e **Competências** (`#/competencias`).
+- **Quatro seções** no topo: **Início** (`#/inicio`), **Organograma** (`#/`), **Competências** (`#/competencias`) e **Guia** (`#/guia`).
+- **Guia de navegação e tour:** o Guia explica cada seção e subseção, com imagens das telas (dados ilustrativos,
+  em `assets/guia/`), e tem um tour interativo que destaca cada parte do organograma (setas avançam, Esc sai).
+  Na primeira visita aparece o convite “Primeira vez no PICAPS?”.
 - **Organograma:** a caixa "Visualização" alterna entre **Mandala**, **Mosaico proporcional** e
   **Quadro do fluxo**. Wagner fica no centro; o **fluxo metodológico** é o anel azul numerado. Linhas fora
   do fluxo (Inovação e Administrativo) aparecem como mandalas-satélite à direita. Pessoas sem linha ficam
@@ -43,7 +46,6 @@ Para desinstalar: na janela do app, menu ⋮ → *Desinstalar PICAPS*.
 - **Conexões:** ligam linhas e pessoas, com tipo de interação (colaboração, facilitação ou serviço).
 - **Busca:** no organograma, procura em nomes, fichas e linhas sem diferenciar acentos; em Competências,
   responde “quem sabe o quê”.
-- **Exportar e importar** planilha (.xlsx) com linhas e pessoas.
 - **Dicas ao passar o mouse:** cada seção, subseção e funcionalidade mostra um breve descritivo numa
   janelinha enquanto o cursor estiver sobre ela (ou ao chegar pelo teclado). Os textos ficam em `js/dicas.js`.
 

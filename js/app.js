@@ -1,7 +1,7 @@
 import { SEED } from '../data/seed.js';
 import { criarStore } from './store.js?v=5';
-import { icone, ICONES } from './icones.js?v=5';
-import { iniciarDicas } from './dicas.js?v=4';
+import { icone, ICONES } from './icones.js?v=6';
+import { iniciarDicas } from './dicas.js?v=6';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -332,6 +332,7 @@ function rotaAtual() {
   const c = /^#\/competencias(?:\?q=([^#]*))?/.exec(hs);
   if (c) return { pagina: 'competencias', q: c[1] ? decodeURIComponent(c[1].replace(/\+/g, ' ')) : '' };
   if (/^#\/inicio/.test(hs)) return { pagina: 'inicio' };
+  if (/^#\/guia/.test(hs)) return { pagina: 'guia' };
   return { pagina: 'mapa' };
 }
 
@@ -353,6 +354,13 @@ function renderRota() {
     ui.linhaId = r.id;
     refs.mapa = null;
     renderPaginaLinha();
+    window.scrollTo(0, 0);
+    return;
+  }
+  if (r.pagina === 'guia') {
+    ui.pagina = 'guia';
+    refs.mapa = null;
+    renderGuia();
     window.scrollTo(0, 0);
     return;
   }
@@ -907,6 +915,7 @@ async function abrirApp() {
   }
   window.addEventListener('hashchange', renderRota);
   renderRota();
+  setTimeout(mostrarConviteTour, 800);
   let t;
   store.observar(() => {
     clearTimeout(t);
@@ -956,7 +965,7 @@ function atualizarOfertaInstalar() {
   let caixa = document.getElementById('oferta-instalar');
   let dispensado = false;
   try { dispensado = localStorage.getItem('picaps-instalar-dispensado') === '1'; } catch (e) { /* ignora */ }
-  if (!pode || dispensado) { if (caixa) caixa.remove(); return; }
+  if (!pode || dispensado || document.getElementById('convite-tour')) { if (caixa) caixa.remove(); return; }
   if (caixa) return;
   caixa = h('div', { id: 'oferta-instalar', class: 'oferta-instalar', role: 'region', 'aria-label': 'Instalar o aplicativo' },
     h('img', { src: 'assets/icones/icone-192.png', alt: '', width: 36, height: 36 }),
@@ -1189,6 +1198,7 @@ function renderTudo() {
   if (ui.pagina === 'linha') { renderPaginaLinha(); return; }
   if (ui.pagina === 'inicio') { renderInicio(); return; }
   if (ui.pagina === 'competencias') { renderCompetencias(); return; }
+  if (ui.pagina === 'guia') return; // conteúdo fixo: não redesenha (mantém a rolagem)
   if (!refs.mapa) return;
   renderFiltros();
   renderVisao();
@@ -3034,7 +3044,7 @@ function agregarCompetencias(pessoas, { comVocabulario = true } = {}) {
 /* ---------- navegação ---------- */
 
 function navSecoes(ativa) {
-  const itens = [['inicio', 'Início', '#/inicio', 'casa'], ['mapa', 'Organograma', '#/', 'camadas'], ['competencias', 'Competências', '#/competencias', 'estrela']];
+  const itens = [['inicio', 'Início', '#/inicio', 'casa'], ['mapa', 'Organograma', '#/', 'camadas'], ['competencias', 'Competências', '#/competencias', 'estrela'], ['guia', 'Guia', '#/guia', 'livro']];
   return h('nav', { class: 'nav-secoes', 'aria-label': 'Seções' }, ...itens.map(([id, rot, href, ic]) =>
     h('a', { class: `nav-item${id === ativa ? ' ativo' : ''}`, href, 'aria-current': id === ativa ? 'page' : null },
       h('span', { class: 'ico', html: icone(ic, 15) }), rot)));
@@ -3540,6 +3550,383 @@ function abrirVocabulario() {
   };
   desenhar();
   modal({ titulo: 'Vocabulário de competências', subtitulo: 'Nomes comuns para a equipe se encontrar', nomeIcone: 'livro', corpo, largo: true });
+}
+
+
+/* =====================================================================
+   Guia de navegação (#/guia) e tour interativo
+   - mesmo desenho do guia do SIEC: tour em destaque, mapa da aplicação,
+     funções presentes em todas as telas e cada subseção explicada
+   - convite "Primeira vez no PICAPS?" na primeira visita
+   ===================================================================== */
+
+const IMG_GUIA = (nome) => `assets/guia/${nome}.webp`;
+
+const GUIA = [
+  {
+    id: 'apresentacao', icone: 'casa', nome: 'Apresentação',
+    descricao: 'A porta de entrada: o que está acontecendo no PICAPS, por onde começar e como usar a aplicação.',
+    subs: [
+      {
+        id: 'inicio', nome: 'Início', abrir: '#/inicio', img: 'inicio', legenda: 'Painel Início',
+        serve: 'Dar, em poucos segundos, o retrato da equipe e do que vence nos próximos dias.',
+        aparece: [['Visão geral:', 'pessoas, linhas de atuação, projetos em andamento, produtos e quanto da equipe declarou competências.'],
+          ['Prazos dos próximos 30 dias:', 'marcos de todas as linhas, com os atrasados em destaque.'],
+          ['Linhas de atuação:', 'pessoas, projetos ativos, produtos, prazos e situação do cartão de cada linha; a sua aparece primeiro.'],
+          ['Maturidade dos produtos (TRL)', 'e competências mais citadas.'],
+          ['Atividade recente', '(coordenação e administração).']],
+        usar: ['Clique num prazo para abrir o marco; clique numa linha para abrir a página dela.', 'O aviso “Sua ficha” mostra o que falta preencher na sua ficha.'],
+        quem: 'Todos os perfis veem. Os números se atualizam sozinhos quando alguém salva algo.',
+      },
+      {
+        id: 'guia', nome: 'Guia de navegação', abrir: '#/guia', img: 'guia', legenda: 'Guia de navegação',
+        serve: 'Explicar cada seção, subseção e função e mostrar onde fica cada parte da tela.',
+        aparece: [['Tour interativo,', 'mapa da aplicação, funções comuns a todas as telas e o detalhamento de cada subseção.']],
+        usar: ['Clique numa subseção do mapa da aplicação para ir à explicação dela.', '“Abrir” leva direto à tela explicada.', 'Use “Fazer o tour” para ver cada parte da tela em destaque.'],
+        quem: 'Todos os perfis.',
+      },
+    ],
+  },
+  {
+    id: 'organograma', icone: 'camadas', nome: 'Organograma',
+    descricao: 'A equipe organizada por linha de atuação, com pessoas, coordenações, conexões e o fluxo metodológico.',
+    subs: [
+      {
+        id: 'mandala', nome: 'Mandala', abrir: '#/', modo: 'mandala', img: 'mandala', legenda: 'Organograma em mandala',
+        serve: 'Ver a equipe inteira de uma vez: cada fatia é uma linha de atuação, com quem coordena e quem responde a quem.',
+        aparece: [['Coordenação geral no centro,', 'com o total de pessoas.'],
+          ['Fatias das linhas,', 'com número de membros e percentual do total.'],
+          ['Anel azul numerado:', 'as etapas do fluxo metodológico.'],
+          ['Mandalas-satélite à direita:', 'linhas fora do fluxo (Inovação e Administrativo).'],
+          ['Linhas tracejadas:', 'conexões entre linhas e pessoas.']],
+        usar: ['Passe o cursor sobre um nome para ver a ficha rápida; clique para abrir a ficha.', 'Clique numa linha para abrir a página dela.', 'Use a roda do mouse para aproximar e arraste para mover; “Tela cheia” amplia (tecla F).', 'Os filtros com as cores das linhas destacam uma linha no mapa.'],
+        quem: 'Todos veem. Incluir pessoas e editar posições depende do perfil.',
+      },
+      {
+        id: 'mosaico', nome: 'Mosaico proporcional', abrir: '#/', modo: 'mosaico', img: 'mosaico', legenda: 'Mosaico proporcional',
+        serve: 'Comparar o tamanho das equipes: a área de cada linha é proporcional ao número de pessoas.',
+        aparece: [['Um cartão por linha,', 'com referência, subequipes e etapas do fluxo.'], ['Os nomes das pessoas,', 'quando cabem.']],
+        usar: ['Escolha “Mosaico proporcional” na caixa Visualização.', 'Clique num cartão para abrir a página da linha; clique num nome para abrir a ficha.'],
+        quem: 'Todos os perfis.',
+      },
+      {
+        id: 'quadro', nome: 'Quadro do fluxo', abrir: '#/', modo: 'quadro', img: 'quadro', legenda: 'Quadro do fluxo',
+        serve: 'Ver o trabalho pela ordem do fluxo metodológico: cada coluna é uma etapa.',
+        aparece: [['Colunas por etapa,', 'com as linhas que começam nela.'], ['Etiquetas tracejadas:', 'outras etapas de que a linha participa.'], ['Ligações:', 'as conexões entre as linhas.']],
+        usar: ['Passe o cursor sobre um cartão para isolar as conexões dele.', 'Clique para abrir a página da linha.'],
+        quem: 'Todos os perfis.',
+      },
+      {
+        id: 'fluxo', nome: 'Fluxo metodológico', abrir: '#/', img: 'fluxo', legenda: 'Edição do fluxo metodológico',
+        serve: 'Definir as etapas do trabalho, a ordem e quais linhas atuam em cada uma.',
+        aparece: [['Botão “Fluxo”', 'no topo do organograma, que abre a edição das etapas.'], ['No mapa,', 'clicar numa etapa do anel destaca as linhas dela e mostra a descrição.']],
+        usar: ['Altere o título, a descrição e as linhas de cada etapa; arraste para mudar a ordem.', 'A mandala gira para acompanhar a nova ordem.'],
+        quem: 'Coordenação e administração editam; os demais veem.',
+      },
+      {
+        id: 'conexoes', nome: 'Conexões', abrir: '#/', img: 'conexoes', legenda: 'Lista de conexões com o tipo de interação',
+        serve: 'Registrar com quem cada linha ou pessoa trabalha e de que forma.',
+        aparece: [['Botão “Conexões”', 'com a lista entre linhas e envolvendo pessoas.'], ['Tipo de interação:', 'colaboração (trabalham juntas), facilitação (uma ajuda a outra a aprender) ou serviço (uma usa o que a outra entrega).']],
+        usar: ['Escolha as duas pontas, uma descrição opcional e o tipo, e clique em “Criar conexão”.', 'Na página de cada linha, a seção Conexões mostra o tipo ao lado do nome.'],
+        quem: 'A referência cria e edita conexões da sua linha; coordenação e administração, todas.',
+      },
+    ],
+  },
+  {
+    id: 'linhas', icone: 'alvo', nome: 'Linhas de atuação',
+    descricao: 'A página de cada linha reúne quem é a equipe, o que ela oferece, o que está fazendo e o que entrega.',
+    subs: [
+      {
+        id: 'pagina-linha', nome: 'Página da linha', abrir: 'linha', img: 'linha', legenda: 'Página de uma linha de atuação',
+        serve: 'Ter num só lugar tudo o que a linha é e faz, para quem coordena e para quem precisa dela.',
+        aparece: [['Visão geral:', 'membros, peso no total, subequipes, linhas conectadas, referência e etapas.'],
+          ['Cartão da linha:', 'missão, o que oferece, como pedir apoio e contato.'],
+          ['Projetos, prazos, produtos e arquivos,', 'e as competências da equipe.'],
+          ['Conexões', 'com o tipo de interação e a atividade recente da linha.']],
+        usar: ['Abra pelo mapa, pela tabela do Início ou pela busca.', '“Editar informações” muda o cartão, o descritivo e o nome.', '“Ver no mapa” volta ao organograma com a linha em destaque.'],
+        quem: 'Todos veem. A referência edita a própria linha; coordenação e administração, todas.',
+      },
+      {
+        id: 'equipe', nome: 'Equipe', abrir: 'linha', img: 'equipe', legenda: 'Equipe em árvore',
+        serve: 'Ver e organizar quem faz parte da linha e quem responde a quem.',
+        aparece: [['Árvore da equipe', 'com papéis (referência, coordena subequipe, equipe).'], ['Indicador de perfis preenchidos', 'e quem de outras linhas também atua nesta.']],
+        usar: ['Filtre por nome, formação ou habilidade.', '“+ Pessoa” inclui alguém na linha; “+ abaixo” inclui alguém que responde àquela pessoa.', '“Editar” abre a ficha completa.'],
+        quem: 'A referência gerencia a própria equipe; cada pessoa edita a própria ficha.',
+      },
+      {
+        id: 'projetos', nome: 'Projetos e prazos', abrir: 'linha', img: 'projetos', legenda: 'Projetos e prazos da linha',
+        serve: 'Acompanhar o que a linha está fazendo e o que vence.',
+        aparece: [['Projetos', 'com situação, período, participantes e avanço pelos marcos.'], ['Prazos:', 'atrasados em vermelho e próximos 7 dias em amarelo.']],
+        usar: ['“+ Projeto” cria um projeto; “+ Prazo” cria um marco ligado à linha ou a um projeto.', 'Marque a caixa do prazo para concluí-lo.', 'Projetos podem ter outras linhas envolvidas e o número do processo SEI.'],
+        quem: 'A referência e a coordenação editam; os demais veem.',
+      },
+      {
+        id: 'produtos', nome: 'Produtos e arquivos', abrir: 'linha', img: 'produtos', legenda: 'Produtos com a maturidade (TRL)',
+        serve: 'Registrar o que a linha entrega e guardar documentos e links.',
+        aparece: [['Produtos', 'com tipo, situação e maturidade tecnológica (TRL 1 a 9).'], ['Arquivos:', 'documentos de até 50 MB ou links para SEI, Drive e sites.']],
+        usar: ['“+ Produto” registra um produto e a TRL; “+ Arquivo” envia um documento ou guarda um link.', 'Os arquivos abrem por link temporário e só para quem tem acesso.'],
+        quem: 'A referência e a coordenação editam; os demais veem.',
+      },
+    ],
+  },
+  {
+    id: 'competencias', icone: 'estrela', nome: 'Competências',
+    descricao: 'Quem sabe o quê no PICAPS: competências declaradas, níveis e um vocabulário comum.',
+    subs: [
+      {
+        id: 'quem-sabe', nome: 'Quem sabe o quê', abrir: '#/competencias', img: 'competencias', legenda: 'Mapa de competências',
+        serve: 'Encontrar quem pode ajudar num tema e ver onde o conhecimento está concentrado.',
+        aparece: [['Lista de competências por área,', 'com o número de pessoas e uma estrela quando há referência.'],
+          ['Pessoas', 'com o nível de cada uma (aprendendo, pratica, referência) e a linha em que atuam.'],
+          ['Visão geral:', 'conhecimento concentrado numa só pessoa e fichas sem competências.']],
+        usar: ['Digite um tema, método ou ferramenta na busca.', 'Filtre por linha ou por nível mínimo.', 'A busca também mostra quem só menciona o termo na formação ou nas habilidades.'],
+        quem: 'Todos os perfis.',
+      },
+      {
+        id: 'ficha', nome: 'Minha ficha e níveis', abrir: 'ficha', img: 'ficha', legenda: 'Ficha com competências e níveis',
+        serve: 'Cada pessoa mantém os próprios dados de trabalho, para a equipe saber quem procurar.',
+        aparece: [['Formação, habilidades e atuação CTIS,', 'Lattes e ORCID.'], ['Competências com nível:', 'aprendendo, pratica ou referência (pode ensinar).']],
+        usar: ['Clique em “Minha ficha”, no topo.', 'Digite uma competência e tecle Enter; as sugestões vêm do vocabulário.', 'Escolha o nível de cada uma e salve.'],
+        quem: 'Cada pessoa edita a própria ficha; a referência edita as fichas da sua linha.',
+      },
+      {
+        id: 'vocabulario', nome: 'Vocabulário', abrir: '#/competencias', img: 'vocabulario', legenda: 'Vocabulário de competências',
+        serve: 'Evitar que a mesma competência apareça com nomes diferentes, para a busca funcionar.',
+        aparece: [['Termos do vocabulário', 'com área e descrição.'], ['Termos escritos nas fichas', 'que ainda não estão no vocabulário.']],
+        usar: ['Inclua um termo ou traga um termo das fichas para o vocabulário.', '“Unificar com…” troca uma grafia por outra em todas as fichas de uma vez.'],
+        quem: 'Coordenação e administração.',
+      },
+    ],
+  },
+  {
+    id: 'acesso', icone: 'escudo', nome: 'Acesso e dados',
+    descricao: 'Quem entra, o que cada perfil pode fazer, o histórico de alterações e o cuidado com os dados pessoais.',
+    subs: [
+      {
+        id: 'perfis', nome: 'Perfis e acessos', abrir: 'acessos', img: null,
+        serve: 'Definir quem pode entrar e o que cada pessoa pode alterar.',
+        aparece: [['Cinco perfis:', 'administração, coordenação, referência (da sua linha), membro (a própria ficha) e leitura.'], ['Lista de quem tem acesso,', 'com perfil e linhas.']],
+        usar: ['Entre com o seu e-mail: chega um link de acesso, sem senha.', 'Em “Acessos”, cadastre o e-mail, o perfil e as linhas de quem vai entrar.'],
+        quem: 'Administração gerencia os acessos.',
+      },
+      {
+        id: 'historico', nome: 'Histórico', abrir: 'historico', img: null,
+        serve: 'Saber quem mudou o quê e quando, para corrigir e prestar contas.',
+        aparece: [['Cada alteração', 'com autor, data, o que mudou e os campos alterados.']],
+        usar: ['Clique em “Histórico”, no topo do organograma.', 'Na página de cada linha, “Atividade recente” mostra só o que é da linha.'],
+        quem: 'Coordenação e administração veem tudo; a referência vê a própria linha.',
+      },
+      {
+        id: 'privacidade', nome: 'Privacidade', abrir: 'privacidade', img: null,
+        serve: 'Explicar quais dados a aplicação guarda, para quê, quem vê e os direitos de cada pessoa (LGPD).',
+        aparece: [['Aviso na primeira entrada', 'e o link “Privacidade e uso dos dados” no rodapé.']],
+        usar: ['Não escreva dados sensíveis (saúde, CPF, endereço) nos campos livres.', 'Para corrigir ou excluir seus dados, fale com a coordenação ou com lgpd@fiocruz.br.'],
+        quem: 'Todos os perfis.',
+      },
+    ],
+  },
+];
+
+const FUNCOES_COMUNS = [
+  ['info', 'Caixas de informação', 'Pare o cursor sobre qualquer seção, subseção, botão ou filtro: uma caixa explica para que serve. Ela fica aberta enquanto o cursor estiver sobre o item ou sobre a própria caixa. Pelo teclado, aparece ao focar o item com Tab.'],
+  ['busca', 'Busca', 'No organograma, procura em nomes, formação, habilidades e nas linhas, sem diferenciar acentos. Em Competências, responde “quem sabe o quê”.'],
+  ['camadas', 'Seções no topo', 'Início, Organograma, Competências e Guia ficam sempre no topo da tela. O logo do PICAPS volta ao organograma.'],
+  ['ciclo', 'Atualização automática', 'Quando alguém salva uma alteração, a tela de todos que estão usando se atualiza sozinha.'],
+  ['historico', 'Histórico', 'Cada alteração fica registrada com autor e data, e pode ser consultada por quem tem permissão.'],
+  ['baixar', 'Instalar no computador', 'O PICAPS pode ser instalado como aplicativo, com janela própria e ícone na área de trabalho. Sem internet, abre a tela inicial.'],
+  ['escudo', 'Perfis de acesso', 'O que cada pessoa pode alterar depende do perfil: administração, coordenação, referência, membro ou leitura.'],
+  ['usuario', 'Minha ficha', 'No topo, ao lado do seu e-mail: atualize formação, habilidades e competências a qualquer momento.'],
+  ['link', 'Links diretos', 'Cada tela tem endereço próprio (por exemplo, a página de uma linha). Copie o endereço para enviar a alguém.'],
+];
+
+// ---------- página do guia ----------
+
+function abrirDestinoGuia(sub) {
+  const primeira = (eixosNaOrdemDoFluxo()[0] || dados.eixos[0] || {}).id;
+  if (sub.modo) { ui.modo = sub.modo; try { localStorage.setItem('picaps-modo', sub.modo); } catch (e) { /* ignora */ } }
+  if (sub.abrir === 'linha') { location.hash = `#/linha/${encodeURIComponent(acesso.pessoa_id && minhaFicha() && minhaFicha().eixo_id ? minhaFicha().eixo_id : primeira)}`; return; }
+  if (sub.abrir === 'ficha') { if (minhaFicha()) abrirPessoa(acesso.pessoa_id); else aviso('Sua conta ainda não está ligada a uma ficha. Peça à administração para fazer o vínculo.'); return; }
+  if (sub.abrir === 'acessos') { if (acesso.admin) abrirUsuarios(); else aviso('Só a administração gerencia os acessos.'); return; }
+  if (sub.abrir === 'historico') { if (comPerfis() && ehGestor()) abrirHistorico(); else aviso('O histórico completo é da coordenação e da administração.'); return; }
+  if (sub.abrir === 'privacidade') { abrirPrivacidade(); return; }
+  if (location.hash === sub.abrir || (sub.abrir === '#/' && (location.hash === '' || location.hash === '#/'))) renderRota();
+  else location.hash = sub.abrir;
+}
+
+function irParaAncora(id) {
+  const alvoEl = document.getElementById(`guia-${id}`);
+  if (alvoEl) alvoEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function renderGuia() {
+  document.title = 'Guia de navegação · PICAPS';
+  const tour = h('div', { class: 'cartao-linha gu-tour' },
+    h('div', {},
+      h('h3', { text: 'Tour interativo' }),
+      h('p', { text: 'Em cerca de um minuto, o tour destaca cada parte da tela e explica para que serve. Use as setas do teclado para avançar e Esc para sair.' })),
+    h('button', { type: 'button', class: 'btn btn-primario', onclick: () => iniciarTour() },
+      h('span', { class: 'ico', html: icone('play', 16) }), 'Fazer o tour'));
+
+  const mapa = h('section', { class: 'gu-bloco' },
+    h('h2', { class: 'gu-titulo', text: 'Mapa da aplicação' }),
+    h('p', { class: 'sutil', text: 'Cada coluna é uma seção; clique numa subseção para ver a explicação detalhada.' }),
+    h('div', { class: 'gu-arv' }, ...GUIA.map((sec) => h('div', { class: 'gu-col' },
+      h('a', { class: 'gu-col-h', href: `#/guia`, onclick: (ev) => { ev.preventDefault(); irParaAncora(sec.id); } },
+        h('span', { class: 'gu-ic', html: icone(sec.icone, 15) }), sec.nome),
+      ...sec.subs.map((s) => h('a', { class: 'gu-no', href: '#/guia', onclick: (ev) => { ev.preventDefault(); irParaAncora(s.id); } }, s.nome))))));
+
+  const funcoes = h('section', { class: 'gu-bloco' },
+    h('h2', { class: 'gu-titulo', text: 'Funções presentes em todas as telas' }),
+    h('div', { class: 'gu-grid' }, ...FUNCOES_COMUNS.map(([ic, tit, txt]) => h('div', { class: 'cartao-linha gu-f' },
+      h('span', { class: 'gu-ic', html: icone(ic, 18) }),
+      h('div', {}, h('h3', { text: tit }), h('p', { text: txt }))))));
+
+  const secoes = GUIA.map((sec) => h('section', { class: 'gu-bloco gu-sec', id: `guia-${sec.id}` },
+    h('h2', { class: 'gu-titulo' }, h('span', { class: 'gu-ic', html: icone(sec.icone, 18) }), sec.nome),
+    h('p', { class: 'gu-serve', text: sec.descricao }),
+    h('p', { class: 'gu-lista' }, 'Subseções: ', ...sec.subs.flatMap((s, i) => [i ? ' · ' : '',
+      h('a', { href: '#/guia', onclick: (ev) => { ev.preventDefault(); irParaAncora(s.id); } }, s.nome)])),
+    ...sec.subs.map((s) => h('article', { class: 'cartao-linha gu-s', id: `guia-${s.id}` },
+      h('div', { class: 'gu-sh' }, h('h3', { text: s.nome }),
+        h('button', { type: 'button', class: 'btn btn-peq', 'aria-label': `Abrir ${s.nome}`, onclick: () => abrirDestinoGuia(s) }, 'Abrir', h('span', { class: 'ico', html: icone('seta', 14) }))),
+      h('p', {}, h('strong', { text: 'Para que serve: ' }), s.serve),
+      h('div', { class: `gu-corpo${s.img ? '' : ' sem-img'}` },
+        s.img ? h('div', { class: 'gu-imgs' }, h('figure', {},
+          h('a', { href: IMG_GUIA(s.img), target: '_blank', rel: 'noopener', title: 'Abrir a imagem ampliada' },
+            h('img', { src: IMG_GUIA(s.img), alt: s.legenda, loading: 'lazy', width: 1280, height: 800 })),
+          h('figcaption', { text: `${s.legenda} (dados ilustrativos)` }))) : null,
+        h('div', { class: 'gu-txt' },
+          h('h4', { class: 'gu-h4', text: 'O que aparece na tela' }),
+          h('ul', {}, ...s.aparece.map(([b, t]) => h('li', {}, h('strong', { text: b }), ` ${t}`))),
+          h('h4', { class: 'gu-h4', text: 'Como usar' }),
+          h('ul', {}, ...s.usar.map((t) => h('li', { text: t }))),
+          h('h4', { class: 'gu-h4', text: 'Quem pode' }),
+          h('p', { class: 'gu-quem', text: s.quem })))))));
+
+  $app.replaceChildren(
+    topoSecao('Guia de navegação', 'Seções, subseções e funções explicadas, com tour interativo', 'guia'),
+    h('main', { class: 'pagina-guia' }, tour, mapa, funcoes, ...secoes),
+    rodapePadrao());
+}
+
+// ---------- tour interativo ----------
+
+const PASSOS_TOUR = [
+  { alvo: '.hero-logo', titulo: 'Marca PICAPS', texto: 'Clique aqui a qualquer momento para voltar ao organograma.' },
+  { alvo: '.nav-secoes', titulo: 'Seções', texto: 'Início (painel geral), Organograma (a equipe), Competências (quem sabe o quê) e Guia (esta explicação). A seção aberta fica em branco.' },
+  { alvo: '.nav-secoes .nav-item', titulo: 'Caixas de informação', texto: 'Pare o cursor sobre qualquer seção, subseção, botão ou filtro: uma caixa explica o que há ali e fica aberta enquanto o cursor estiver sobre ela.' },
+  { alvo: '.topo .busca-caixa', titulo: 'Busca', texto: 'Procura em nomes, formação, habilidades e linhas de atuação, sem diferenciar acentos. Várias palavras: mostra quem tem todas.' },
+  { alvo: '.topo .acoes', titulo: 'Ferramentas', texto: 'Incluir pessoas, conexões, fluxo metodológico, histórico e acessos. Os botões que aparecem dependem do seu perfil.' },
+  { alvo: '.topo .usuario', titulo: 'Seu acesso', texto: 'Seu e-mail e perfil. “Minha ficha” abre seus dados para atualizar competências; “Sair” encerra a sessão.' },
+  { alvo: '.caixa-modo', titulo: 'Visualização', texto: 'Troque entre mandala, mosaico proporcional e quadro do fluxo. A escolha fica lembrada.' },
+  { alvo: '.filtros', titulo: 'Filtros por linha', texto: 'Clique numa cor para destacar uma linha de atuação no organograma.' },
+  { alvo: '.area-mapa', titulo: 'O organograma', texto: 'Clique numa linha para abrir a página dela; clique num nome para abrir a ficha. Roda do mouse aproxima; arrastar move.' },
+  { alvo: '.nav-secoes .nav-item:last-child', titulo: 'Guia de navegação', texto: 'Tudo explicado, com imagens de cada tela. Você pode refazer este tour por lá.' },
+];
+
+const tourEstado = { passo: 0, passos: [], el: null, onTecla: null, onResize: null };
+
+function iniciarTour() {
+  fecharConviteTour();
+  try { localStorage.setItem('picaps-tour-visto', '1'); } catch (e) { /* ignora */ }
+  if (ui.pagina !== 'mapa') {
+    location.hash = '#/';
+    setTimeout(iniciarTour, 350);
+    return;
+  }
+  fecharTour();
+  tourEstado.passos = PASSOS_TOUR.filter((p) => document.querySelector(p.alvo));
+  if (!tourEstado.passos.length) return;
+  tourEstado.passo = 0;
+  const hl = h('div', { class: 'tour-hl' });
+  const card = h('div', { class: 'tour-card', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'tour-titulo' });
+  tourEstado.el = h('div', { class: 'tour' }, hl, card);
+  document.body.append(tourEstado.el);
+  tourEstado.onTecla = (ev) => {
+    if (ev.key === 'Escape') { ev.preventDefault(); fecharTour(); } else if (ev.key === 'ArrowRight') { ev.preventDefault(); passoTour(1); } else if (ev.key === 'ArrowLeft') { ev.preventDefault(); passoTour(-1); }
+  };
+  tourEstado.onResize = () => desenharPassoTour();
+  document.addEventListener('keydown', tourEstado.onTecla, true);
+  window.addEventListener('resize', tourEstado.onResize);
+  desenharPassoTour();
+}
+
+function passoTour(d) {
+  const n = tourEstado.passo + d;
+  if (n < 0) return;
+  if (n >= tourEstado.passos.length) { fecharTour(); aviso('Tour concluído. O guia completo está na seção Guia.'); return; }
+  tourEstado.passo = n;
+  desenharPassoTour();
+}
+
+function desenharPassoTour() {
+  if (!tourEstado.el) return;
+  const p = tourEstado.passos[tourEstado.passo];
+  const alvoEl = document.querySelector(p.alvo);
+  const [hl, card] = tourEstado.el.children;
+  if (!alvoEl) { passoTour(1); return; }
+  alvoEl.scrollIntoView({ block: 'nearest' });
+  const r = alvoEl.getBoundingClientRect();
+  const pad = 4;
+  const vis = { left: Math.max(4, r.left - pad), top: Math.max(4, r.top - pad), right: Math.min(window.innerWidth - 4, r.right + pad), bottom: Math.min(window.innerHeight - 4, r.bottom + pad) };
+  Object.assign(hl.style, { left: `${vis.left}px`, top: `${vis.top}px`, width: `${vis.right - vis.left}px`, height: `${vis.bottom - vis.top}px` });
+  const total = tourEstado.passos.length;
+  const ultimo = tourEstado.passo === total - 1;
+  card.replaceChildren(
+    h('div', { class: 'tour-n', text: `${tourEstado.passo + 1} de ${total}` }),
+    h('h3', { id: 'tour-titulo', text: p.titulo }),
+    h('p', { text: p.texto }),
+    h('div', { class: 'tour-b' },
+      h('button', { type: 'button', class: 'btn btn-peq', onclick: fecharTour }, 'Sair do tour'),
+      h('span', {}),
+      h('button', { type: 'button', class: 'btn btn-peq', disabled: tourEstado.passo === 0, onclick: () => passoTour(-1) }, 'Anterior'),
+      h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: () => passoTour(1) }, ultimo ? 'Concluir' : 'Próximo')));
+  // posição: à direita do destaque, senão abaixo, senão acima
+  const w = Math.min(320, window.innerWidth - 24);
+  card.style.width = `${w}px`;
+  const hc = card.offsetHeight || 180;
+  let x;
+  let y;
+  if (vis.right + 12 + w <= window.innerWidth - 12 && (vis.bottom - vis.top) < window.innerHeight * 0.6) { x = vis.right + 12; y = vis.top; } else if (vis.bottom + 12 + hc <= window.innerHeight - 12) { x = vis.left; y = vis.bottom + 12; } else if (vis.top - 12 - hc >= 12) { x = vis.left; y = vis.top - 12 - hc; } else { x = (window.innerWidth - w) / 2; y = window.innerHeight - hc - 16; }
+  x = Math.max(12, Math.min(x, window.innerWidth - w - 12));
+  y = Math.max(12, Math.min(y, window.innerHeight - hc - 12));
+  Object.assign(card.style, { left: `${x}px`, top: `${y}px` });
+  const prox = card.querySelector('.btn-primario');
+  if (prox) prox.focus({ preventScroll: true });
+}
+
+function fecharTour() {
+  if (tourEstado.el) tourEstado.el.remove();
+  tourEstado.el = null;
+  if (tourEstado.onTecla) document.removeEventListener('keydown', tourEstado.onTecla, true);
+  if (tourEstado.onResize) window.removeEventListener('resize', tourEstado.onResize);
+  tourEstado.onTecla = null;
+  tourEstado.onResize = null;
+}
+
+// ---------- convite da primeira visita ----------
+
+function fecharConviteTour() {
+  const c = document.getElementById('convite-tour');
+  if (c) c.remove();
+  atualizarOfertaInstalar();
+}
+
+function mostrarConviteTour() {
+  let visto = false;
+  try { visto = localStorage.getItem('picaps-tour-visto') === '1'; } catch (e) { visto = true; }
+  if (visto || document.getElementById('convite-tour')) return;
+  const marcar = () => { try { localStorage.setItem('picaps-tour-visto', '1'); } catch (e) { /* ignora */ } };
+  const convite = h('div', { id: 'convite-tour', class: 'tour-convite', role: 'region', 'aria-label': 'Primeira vez no PICAPS' },
+    h('strong', { text: 'Primeira vez no PICAPS?' }),
+    h('span', { text: 'Faça o tour de um minuto ou abra o guia de navegação.' }),
+    h('div', {},
+      h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: () => { marcar(); iniciarTour(); } }, 'Fazer o tour'),
+      h('a', { class: 'btn btn-peq', href: '#/guia', onclick: () => { marcar(); fecharConviteTour(); } }, 'Abrir o guia'),
+      h('button', { type: 'button', class: 'btn btn-peq', onclick: () => { marcar(); fecharConviteTour(); } }, 'Agora não')));
+  const oferta = document.getElementById('oferta-instalar');
+  if (oferta) oferta.remove();
+  document.body.append(convite);
 }
 
 

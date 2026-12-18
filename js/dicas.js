@@ -10,6 +10,7 @@ const SECOES = {
   inicio: ['Início', 'Painel geral do PICAPS: números da equipe, prazos de todas as linhas, situação de cada linha, maturidade dos produtos e competências mais citadas.'],
   mapa: ['Organograma', 'A equipe organizada por linha de atuação, com pessoas, coordenações e conexões. Escolha entre mandala, mosaico proporcional ou quadro do fluxo.'],
   competencias: ['Competências', 'Mapa de “quem sabe o quê”: procure uma competência, tema ou ferramenta e veja quem sabe, em que nível e em que linha atua.'],
+  guia: ['Guia de navegação', 'Cada seção, subseção e função explicada, com imagens das telas e um tour interativo de um minuto.'],
 };
 
 // Cartões (seções de cada página). A chave é o título sem a contagem entre parênteses.
@@ -78,6 +79,12 @@ const SUBSECOES = {
 
 // Funcionalidades (botões, links e controles), pelo texto ou rótulo acessível
 const ACOES = {
+  'Fazer o tour': 'Destaca cada parte da tela e explica para que serve, em cerca de um minuto. Setas avançam, Esc sai.',
+  'Abrir o guia': 'Abre o guia de navegação, com cada seção e subseção explicada.',
+  'Agora não': 'Fecha este aviso. O tour continua disponível na seção Guia.',
+  'Sair do tour': 'Encerra o tour (Esc).',
+  'Anterior': 'Volta ao passo anterior (seta para a esquerda).',
+  'Próximo': 'Avança para o próximo passo (seta para a direita).',
   'Pessoa': 'Inclui uma pessoa no organograma, em qualquer linha de atuação.',
   '+ Pessoa': 'Inclui uma pessoa nesta linha de atuação.',
   'Pessoa nesta linha': 'Inclui uma pessoa já ligada a esta linha de atuação.',
@@ -137,6 +144,8 @@ const POR_CLASSE = [
   ['produto', 'Abre o produto: tipo, situação, maturidade (TRL) e projeto ligado.'],
   ['arquivo', 'Abre o arquivo ou o link.'],
   ['vis-cartao', 'Abre a página desta linha de atuação.'],
+  ['gu-no', 'Vai para a explicação desta subseção, mais abaixo nesta página.'],
+  ['gu-col-h', 'Vai para a explicação desta seção, mais abaixo nesta página.'],
   ['perfil-selo', 'Seu perfil de acesso, que define o que você pode alterar.'],
 ];
 
@@ -162,7 +171,8 @@ function texto(el) {
   const pg = contexto().pagina;
 
   if (el.classList.contains('nav-item')) {
-    const id = (el.getAttribute('href') || '').includes('inicio') ? 'inicio' : (el.getAttribute('href') || '').includes('compet') ? 'competencias' : 'mapa';
+    const href = el.getAttribute('href') || '';
+    const id = href.includes('inicio') ? 'inicio' : href.includes('compet') ? 'competencias' : href.includes('guia') ? 'guia' : 'mapa';
     return { titulo: SECOES[id][0], corpo: SECOES[id][1] };
   }
   if (el.matches('.cartao-cab h2')) {
@@ -190,6 +200,7 @@ function texto(el) {
   if (el.closest('.caixa-modo')) return { titulo: 'Visualização', corpo: ACOES['Visualização'] };
 
   const rotulo = (el.getAttribute('aria-label') || el.textContent || '').replace(/\s+/g, ' ').trim();
+  if (/^Abrir /.test(rotulo) && el.closest('.gu-s')) return { titulo: rotulo, corpo: 'Leva direto à tela explicada aqui.' };
   if (ACOES[rotulo]) return { titulo: rotulo.replace(/^\+\s*/, ''), corpo: ACOES[rotulo] };
   if (el.dataset.dicaTitulo) return { titulo: '', corpo: el.dataset.dicaTitulo };
   return null;
@@ -263,6 +274,7 @@ function absorverTitulo(el) {
 
 function candidato(origem) {
   if (!(origem instanceof Element)) return null;
+  if (document.querySelector('.tour')) return null; // durante o tour, o próprio cartão explica
   if (janela && janela.contains(origem)) return null;
   if (origem.closest('svg')) {
     // no mapa, só os setores das linhas ganham dica (pessoas e linhas já têm a ficha rápida)
