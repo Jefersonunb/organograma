@@ -2,7 +2,7 @@
   "id": "./",
   "name": "PICAPS · Organograma",
   "short_name": "PICAPS",
-  "description": "Painel de trabalho do PICAPS (Fiocruz Brasília): equipes, competências, projetos e produtos.",
+  "description": "Painel de trabalho da PICAPS (Fiocruz Brasília): equipes, competências, projetos e produtos.",
   "lang": "pt-BR",
   "dir": "ltr",
   "start_url": "./",

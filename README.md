@@ -1,6 +1,6 @@
 # PICAPS · Organograma
 
-Painel de trabalho do PICAPS (Fiocruz Brasília): quem somos, o que fazemos e o que entregamos.
+Painel de trabalho da PICAPS (Fiocruz Brasília): quem somos, o que fazemos e o que entregamos.
 Site: <https://jefersonunb.github.io/organograma/> · container local: `http://localhost:8095`.
 A proposta completa e o roteiro estão em [`docs/proposta-e-roteiro.md`](docs/proposta-e-roteiro.md).
 
@@ -19,7 +19,7 @@ e-mails cadastrados em **Acessos e perfis** (tabela `autorizados`).
 
 ## Instalar no computador
 
-O PICAPS é um aplicativo web instalável (PWA). No Chrome ou no Edge, abra o site e clique em
+A PICAPS é um aplicativo web instalável (PWA). No Chrome ou no Edge, abra o site e clique em
 **Instalar** no aviso do canto inferior direito, ou no ícone de instalação na barra de endereço
 (também em menu ⋮ → *Transmitir, salvar e compartilhar* → *Instalar página como app*). Ele passa a
 abrir numa janela própria, com ícone na área de trabalho, no menu Iniciar e atalhos para Início,
@@ -34,7 +34,7 @@ Para desinstalar: na janela do app, menu ⋮ → *Desinstalar PICAPS*.
 - **Quatro seções** no topo: **Início** (`#/inicio`), **Organograma** (`#/`), **Competências** (`#/competencias`) e **Guia** (`#/guia`).
 - **Guia de navegação e tour:** o Guia explica cada seção e subseção, com imagens das telas (dados ilustrativos,
   em `assets/guia/`), e tem um tour interativo que destaca cada parte do organograma (setas avançam, Esc sai).
-  Na primeira visita aparece o convite “Primeira vez no PICAPS?”.
+  Na primeira visita aparece o convite “Primeira vez na PICAPS?”.
 - **Organograma:** a caixa "Visualização" alterna entre **Mandala**, **Mosaico proporcional** e
   **Quadro do fluxo**. Wagner fica no centro; o **fluxo metodológico** é o anel azul numerado. Linhas fora
   do fluxo (Inovação e Administrativo) aparecem como mandalas-satélite à direita. Pessoas sem linha ficam

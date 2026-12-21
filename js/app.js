@@ -1,7 +1,7 @@
 import { SEED } from '../data/seed.js';
 import { criarStore } from './store.js?v=5';
 import { icone, ICONES } from './icones.js?v=6';
-import { iniciarDicas } from './dicas.js?v=6';
+import { iniciarDicas } from './dicas.js?v=7';
 
 const $app = document.getElementById('app');
 const $modais = document.getElementById('modais');
@@ -215,7 +215,7 @@ function telaPrivacidade() {
 
 function textoPrivacidade() {
   return [
-    h('p', { text: 'Esta plataforma organiza as linhas de atuação, equipes, produtos e conexões do PICAPS (Fiocruz Brasília) para planejamento e gestão do trabalho.' }),
+    h('p', { text: 'Esta plataforma organiza as linhas de atuação, equipes, produtos e conexões da PICAPS (Fiocruz Brasília) para planejamento e gestão do trabalho.' }),
     h('h3', { text: 'Quais dados' }),
     h('p', { text: 'Nome, linha de atuação, posição na equipe, formação, habilidades e competências, atuação CTIS e, se informados, Currículo Lattes e ORCID. Para entrar, o e-mail de acesso. Não pedimos CPF, endereço, dados de saúde ou outros dados sensíveis: não os escreva nos campos livres.' }),
     h('h3', { text: 'Para quê e quem vê' }),
@@ -969,7 +969,7 @@ function atualizarOfertaInstalar() {
   if (caixa) return;
   caixa = h('div', { id: 'oferta-instalar', class: 'oferta-instalar', role: 'region', 'aria-label': 'Instalar o aplicativo' },
     h('img', { src: 'assets/icones/icone-192.png', alt: '', width: 36, height: 36 }),
-    h('div', { class: 'oi-txt' }, h('strong', { text: 'Instale o PICAPS no computador' }),
+    h('div', { class: 'oi-txt' }, h('strong', { text: 'Instale a PICAPS no computador' }),
       h('small', { text: 'Abre numa janela própria, com ícone na área de trabalho e no menu Iniciar.' })),
     h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: instalarAplicativo }, 'Instalar'),
     h('button', { type: 'button', class: 'btn-icone', 'aria-label': 'Agora não', title: 'Agora não', html: icone('fechar', 16),
@@ -986,7 +986,7 @@ async function instalarAplicativo() {
   instalacao.evento = null;
   ev.prompt();
   const { outcome } = await ev.userChoice;
-  if (outcome === 'accepted') aviso('Instalando o PICAPS no computador');
+  if (outcome === 'accepted') aviso('Instalando a PICAPS no computador');
   atualizarOfertaInstalar();
 }
 
@@ -3272,7 +3272,7 @@ function renderInicio() {
 
   const nomeUsuario = (minha && minha.nome) || acesso.nome || '';
   $app.replaceChildren(
-    topoSecao('Início', nomeUsuario ? `Olá, ${nomeUsuario.split(' ')[0]}. O que está acontecendo no PICAPS` : 'O que está acontecendo no PICAPS', 'inicio'),
+    topoSecao('Início', nomeUsuario ? `Olá, ${nomeUsuario.split(' ')[0]}. O que está acontecendo na PICAPS` : 'O que está acontecendo na PICAPS', 'inicio'),
     h('main', { class: 'pagina-linha pagina-inicio' },
       h('div', { class: 'col-principal' }, visao, cPrazos, cLinhas),
       h('div', { class: 'col-lateral' }, cFicha, cComp, cTrl, cAtividade)),
@@ -3408,7 +3408,7 @@ function renderCompetencias() {
     minhaFicha() ? botaoIcone('usuario', 'Minhas competências', () => abrirPessoa(acesso.pessoa_id)) : null,
   ].filter(Boolean);
   $app.replaceChildren(
-    topoSecao('Competências', 'Quem sabe o quê no PICAPS: procure por tema, ferramenta ou método', 'competencias', botoes),
+    topoSecao('Competências', 'Quem sabe o quê na PICAPS: procure por tema, ferramenta ou método', 'competencias', botoes),
     h('main', { class: 'pagina-linha pagina-comp' },
       h('div', { class: 'col-lateral' }, colTermos),
       h('div', { class: 'col-principal' }, painel)),
@@ -3557,7 +3557,7 @@ function abrirVocabulario() {
    Guia de navegação (#/guia) e tour interativo
    - mesmo desenho do guia do SIEC: tour em destaque, mapa da aplicação,
      funções presentes em todas as telas e cada subseção explicada
-   - convite "Primeira vez no PICAPS?" na primeira visita
+   - convite "Primeira vez na PICAPS?" na primeira visita
    ===================================================================== */
 
 const IMG_GUIA = (nome) => `assets/guia/${nome}.webp`;
@@ -3565,7 +3565,7 @@ const IMG_GUIA = (nome) => `assets/guia/${nome}.webp`;
 const GUIA = [
   {
     id: 'apresentacao', icone: 'casa', nome: 'Apresentação',
-    descricao: 'A porta de entrada: o que está acontecendo no PICAPS, por onde começar e como usar a aplicação.',
+    descricao: 'A porta de entrada: o que está acontecendo na PICAPS, por onde começar e como usar a aplicação.',
     subs: [
       {
         id: 'inicio', nome: 'Início', abrir: '#/inicio', img: 'inicio', legenda: 'Painel Início',
@@ -3671,7 +3671,7 @@ const GUIA = [
   },
   {
     id: 'competencias', icone: 'estrela', nome: 'Competências',
-    descricao: 'Quem sabe o quê no PICAPS: competências declaradas, níveis e um vocabulário comum.',
+    descricao: 'Quem sabe o quê na PICAPS: competências declaradas, níveis e um vocabulário comum.',
     subs: [
       {
         id: 'quem-sabe', nome: 'Quem sabe o quê', abrir: '#/competencias', img: 'competencias', legenda: 'Mapa de competências',
@@ -3730,10 +3730,10 @@ const GUIA = [
 const FUNCOES_COMUNS = [
   ['info', 'Caixas de informação', 'Pare o cursor sobre qualquer seção, subseção, botão ou filtro: uma caixa explica para que serve. Ela fica aberta enquanto o cursor estiver sobre o item ou sobre a própria caixa. Pelo teclado, aparece ao focar o item com Tab.'],
   ['busca', 'Busca', 'No organograma, procura em nomes, formação, habilidades e nas linhas, sem diferenciar acentos. Em Competências, responde “quem sabe o quê”.'],
-  ['camadas', 'Seções no topo', 'Início, Organograma, Competências e Guia ficam sempre no topo da tela. O logo do PICAPS volta ao organograma.'],
+  ['camadas', 'Seções no topo', 'Início, Organograma, Competências e Guia ficam sempre no topo da tela. O logo da PICAPS volta ao organograma.'],
   ['ciclo', 'Atualização automática', 'Quando alguém salva uma alteração, a tela de todos que estão usando se atualiza sozinha.'],
   ['historico', 'Histórico', 'Cada alteração fica registrada com autor e data, e pode ser consultada por quem tem permissão.'],
-  ['baixar', 'Instalar no computador', 'O PICAPS pode ser instalado como aplicativo, com janela própria e ícone na área de trabalho. Sem internet, abre a tela inicial.'],
+  ['baixar', 'Instalar no computador', 'A PICAPS pode ser instalada como aplicativo, com janela própria e ícone na área de trabalho. Sem internet, abre a tela inicial.'],
   ['escudo', 'Perfis de acesso', 'O que cada pessoa pode alterar depende do perfil: administração, coordenação, referência, membro ou leitura.'],
   ['usuario', 'Minha ficha', 'No topo, ao lado do seu e-mail: atualize formação, habilidades e competências a qualquer momento.'],
   ['link', 'Links diretos', 'Cada tela tem endereço próprio (por exemplo, a página de uma linha). Copie o endereço para enviar a alguém.'],
@@ -3917,8 +3917,8 @@ function mostrarConviteTour() {
   try { visto = localStorage.getItem('picaps-tour-visto') === '1'; } catch (e) { visto = true; }
   if (visto || document.getElementById('convite-tour')) return;
   const marcar = () => { try { localStorage.setItem('picaps-tour-visto', '1'); } catch (e) { /* ignora */ } };
-  const convite = h('div', { id: 'convite-tour', class: 'tour-convite', role: 'region', 'aria-label': 'Primeira vez no PICAPS' },
-    h('strong', { text: 'Primeira vez no PICAPS?' }),
+  const convite = h('div', { id: 'convite-tour', class: 'tour-convite', role: 'region', 'aria-label': 'Primeira vez na PICAPS' },
+    h('strong', { text: 'Primeira vez na PICAPS?' }),
     h('span', { text: 'Faça o tour de um minuto ou abra o guia de navegação.' }),
     h('div', {},
       h('button', { type: 'button', class: 'btn btn-primario btn-peq', onclick: () => { marcar(); iniciarTour(); } }, 'Fazer o tour'),

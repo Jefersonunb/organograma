@@ -4,7 +4,7 @@
 FROM nginx:1.27-alpine
 
 LABEL org.opencontainers.image.title="Organograma PICAPS" \
-      org.opencontainers.image.description="Organograma, linhas de atuação, equipes, projetos e produtos do PICAPS (Fiocruz Brasília)" \
+      org.opencontainers.image.description="Organograma, linhas de atuação, equipes, projetos e produtos da PICAPS (Fiocruz Brasília)" \
       org.opencontainers.image.source="https://github.com/Jefersonunb/organograma"
 
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf

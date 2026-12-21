@@ -7,7 +7,7 @@
 
 // Seções (abas do topo)
 const SECOES = {
-  inicio: ['Início', 'Painel geral do PICAPS: números da equipe, prazos de todas as linhas, situação de cada linha, maturidade dos produtos e competências mais citadas.'],
+  inicio: ['Início', 'Painel geral da PICAPS: números da equipe, prazos de todas as linhas, situação de cada linha, maturidade dos produtos e competências mais citadas.'],
   mapa: ['Organograma', 'A equipe organizada por linha de atuação, com pessoas, coordenações e conexões. Escolha entre mandala, mosaico proporcional ou quadro do fluxo.'],
   competencias: ['Competências', 'Mapa de “quem sabe o quê”: procure uma competência, tema ou ferramenta e veja quem sabe, em que nível e em que linha atua.'],
   guia: ['Guia de navegação', 'Cada seção, subseção e função explicada, com imagens das telas e um tour interativo de um minuto.'],
@@ -15,7 +15,7 @@ const SECOES = {
 
 // Cartões (seções de cada página). A chave é o título sem a contagem entre parênteses.
 const CARTOES = {
-  'inicio:Visão geral': 'Números gerais do PICAPS: pessoas, linhas de atuação, projetos em andamento, produtos e quanto da equipe já declarou competências.',
+  'inicio:Visão geral': 'Números gerais da PICAPS: pessoas, linhas de atuação, projetos em andamento, produtos e quanto da equipe já declarou competências.',
   'linha:Visão geral': 'Resumo da linha: tamanho da equipe, peso no total, subequipes, linhas conectadas, referência e etapas do fluxo em que atua.',
   'Prazos dos próximos 30 dias': 'Marcos de todas as linhas que vencem nos próximos 30 dias, com os atrasados em destaque. Clique num prazo para abrir.',
   'Linhas de atuação': 'Situação de cada linha: pessoas, projetos ativos, produtos, prazos próximos e se o cartão da linha está preenchido. A sua linha aparece primeiro.',
@@ -116,8 +116,8 @@ const ACOES = {
   'Ver mapa': 'Abre o mapa de competências.',
   'Limpar': 'Limpa a busca e volta à visão geral.',
   'Adicionar': 'Acrescenta a competência digitada à lista.',
-  'Instalar': 'Instala o PICAPS como aplicativo no computador.',
-  'Instalar no computador': 'Instala o PICAPS como aplicativo, com janela própria e ícone na área de trabalho.',
+  'Instalar': 'Instala a PICAPS como aplicativo no computador.',
+  'Instalar no computador': 'Instala a PICAPS como aplicativo, com janela própria e ícone na área de trabalho.',
   'Privacidade e uso dos dados': 'Que dados a aplicação guarda, para quê, quem vê e seus direitos.',
   'Receber link de acesso': 'Envia para o seu e-mail um link de entrada, sem senha.',
   'Visualização': 'Escolha a forma de ver o organograma: mandala, mosaico proporcional ou quadro do fluxo.',

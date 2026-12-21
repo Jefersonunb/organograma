@@ -6,7 +6,7 @@
 
 ## Resumo
 
-A aplicação deixa de ser só um organograma e passa a ser o **painel de trabalho do PICAPS**: quem somos (pessoas e competências), o que fazemos (linhas, projetos, processos) e o que entregamos (produtos e tecnologias, com maturidade). Em vez de competir com sistemas grandes, ela se conecta ao que a Fiocruz já tem e traz boas ideias de ferramentas existentes.
+A aplicação deixa de ser só um organograma e passa a ser o **painel de trabalho da PICAPS**: quem somos (pessoas e competências), o que fazemos (linhas, projetos, processos) e o que entregamos (produtos e tecnologias, com maturidade). Em vez de competir com sistemas grandes, ela se conecta ao que a Fiocruz já tem e traz boas ideias de ferramentas existentes.
 
 As seis mudanças principais:
 
@@ -36,9 +36,9 @@ As Fases 1, 2 e 3 estão no ar desde 17 de dezembro de 2026: o site publicado e 
 
 Nenhuma solução pronta cobre equipe, competências, projetos e tecnologias sociais juntos. Por isso, o melhor caminho é **integrar** o que a Fiocruz já mantém e **se inspirar** no resto. “Integrar” = trocar dados ou encaminhar; “inspirar” = copiar a ideia, não o sistema.
 
-| Solução | O que faz bem | O que acrescenta ao PICAPS | Caminho |
+| Solução | O que faz bem | O que acrescenta à PICAPS | Caminho |
 | --- | --- | --- | --- |
-| [Portfólio de Inovação da Fiocruz](https://agenciagov.ebc.com.br/noticias/202402/fiocruz-lanca-versao-em-ingles-do-portfolio-de-inovacao) (Gestec/VPPIS) | Vitrine de tecnologias para parcerias e licenciamento, alimentada pelos NITs das unidades | Destino dos produtos maduros do PICAPS; campos compatíveis com o portfólio | Integrar, via NIT de Brasília |
+| [Portfólio de Inovação da Fiocruz](https://agenciagov.ebc.com.br/noticias/202402/fiocruz-lanca-versao-em-ingles-do-portfolio-de-inovacao) (Gestec/VPPIS) | Vitrine de tecnologias para parcerias e licenciamento, alimentada pelos NITs das unidades | Destino dos produtos maduros da PICAPS; campos compatíveis com o portfólio | Integrar, via NIT de Brasília |
 | [Base Lattes Fiocruz](https://www.observatorio.fiocruz.br/sites/default/files/2026-08/Metodologia_Projetos_de_Pesquisa_Lattes_padronizada.pdf) (Cogetic) e [Observatório CT&I em Saúde](https://www.observatorio.fiocruz.br/sites/default/files/2025-08/producao-cientifica-metodologia_2025_0.pdf) | Importa currículos Lattes institucionais; painéis de produção e projetos | Formação, projetos e produção sem redigitar | Integrar (pedir acesso) |
 | [Extrator Lattes](https://www.gov.br/pt-br/servicos/obter-acesso-ao-extrator-da-plataforma-lattes) (CNPq) | Extração institucional de currículos para ICTs | Alternativa se a base da Fiocruz não estiver disponível | Integrar |
 | [ORCID – API pública](https://info.orcid.org/pt/o-que-%C3%A9-orcid/Servi%C3%A7os/API-p%C3%BAblica/) | Login com ORCID e leitura de dados públicos, gratuita para uso não comercial | Completar perfis; login alternativo | Integrar |
@@ -57,7 +57,7 @@ Nenhuma solução pronta cobre equipe, competências, projetos e tecnologias soc
 
 ## Nova proposta
 
-**Propósito:** um lugar só para ver e organizar quem faz o quê no PICAPS, como o trabalho flui e o que ele entrega ao SUS e aos territórios.
+**Propósito:** um lugar só para ver e organizar quem faz o quê na PICAPS, como o trabalho flui e o que ela entrega ao SUS e aos territórios.
 
 | Público | O que precisa |
 | --- | --- |
@@ -65,7 +65,7 @@ Nenhuma solução pronta cobre equipe, competências, projetos e tecnologias soc
 | Referências de linha | Gerir a equipe, os projetos, os prazos e os arquivos da sua linha |
 | Membros | Atualizar a própria ficha, achar quem sabe o quê, ver o que vence |
 | NIT de Brasília e Gestec | Produtos maduros com as informações do Portfólio de Inovação |
-| Público externo (opcional) | Vitrine do que o PICAPS faz e entrega, sem dados pessoais |
+| Público externo (opcional) | Vitrine do que a PICAPS faz e entrega, sem dados pessoais |
 
 **Princípios**
 
@@ -148,7 +148,7 @@ Oito decisões destravam o roteiro; a aplicação no banco da nuvem já foi feit
 - [ ] Pedir à Cogetic acesso à Base Lattes Fiocruz (ou pedir o Extrator Lattes ao CNPq)
 - [ ] Combinar com o NIT de Brasília o caminho dos produtos até o Portfólio de Inovação
 - [ ] Adotar a SRL ao lado da TRL para avaliar os produtos
-- [ ] Ter ou não uma vitrine pública do PICAPS, sem dados pessoais
+- [ ] Ter ou não uma vitrine pública da PICAPS, sem dados pessoais
 
 ## Fontes
 
